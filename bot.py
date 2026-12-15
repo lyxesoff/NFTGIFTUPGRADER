@@ -161,6 +161,7 @@ async def on_successful_payment(message: Message) -> None:
 
 async def main() -> None:
     init_db()
+    await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)
 
 
