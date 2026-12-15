@@ -1,5 +1,6 @@
 import asyncio
 import os
+import random
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command, CommandObject
@@ -35,7 +36,6 @@ users_db: dict[int, dict] = {}
 promocodes_db: dict[str, dict] = {}
 admin_awaiting: dict[int, str] = {}
 
-# Подарки, скинутые ботом в чат: {gift_id: {"owner_id": int | None, "title": str, "emoji": str, "stars": int, "sold": bool}}
 dropped_gifts_db: dict[str, dict] = {}
 gift_counter = 0
 
@@ -129,14 +129,15 @@ def admin_panel_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="⚖️ Сброс", callback_data="adm_rig_zero"),
             ],
             [
+                InlineKeyboardButton(text="🎭 Фейк-балик себе", callback_data="adm_fake_self"),
                 InlineKeyboardButton(text="💸 Выдать баланс игроку", callback_data="adm_give_bal"),
+            ],
+            [
                 InlineKeyboardButton(text="🏦 Пополнить казну бота", callback_data="adm_add_bank"),
-            ],
-            [
                 InlineKeyboardButton(text="🎟️ Создать промокод", callback_data="adm_make_promo"),
-                InlineKeyboardButton(text="📋 Список промокодов", callback_data="adm_list_promo"),
             ],
             [
+                InlineKeyboardButton(text="📋 Список промокодов", callback_data="adm_list_promo"),
                 InlineKeyboardButton(text=maint_btn_text, callback_data=maint_btn_cb),
             ],
         ]
@@ -146,39 +147,10 @@ def admin_panel_keyboard() -> InlineKeyboardMarkup:
 def format_admin_text() -> str:
     return (
         "👑 <b>АДМИН-ПАНЕЛЬ (@huylop)</b>\n\n"
-        f"🏦 Баланс бота: <b>{bot_state['bank']} ⭐</b>\n"
+        f"🏦 Казна бота: <b>{bot_state['bank']} ⭐</b>\n"
         f"🎲 Режим подкрута: <b>{rig_label(bot_state['rig_mode'])}</b>\n"
         f"🛠️ Техработы: <b>{maint_label(bot_state['maintenance'])}</b>\n"
         f"👥 Игроков в базе: <b>{len(users_db)}</b>"
-    )
-
-
-async def send_sellable_gift_drop(
-    chat_id: int,
-    emoji: str,
-    title: str,
-    stars: int,
-    owner_id: int | None = None,
-) -> None:
-    global gift_counter
-    gift_counter += 1
-    gift_id = f"g_{gift_counter}"
-    dropped_gifts_db[gift_id] = {
-        "owner_id": owner_id,
-        "title": title,
-        "emoji": emoji,
-        "stars": stars,
-        "sold": False,
-    }
-    await bot.send_message(
-        chat_id=chat_id,
-        text=(
-            f"🎁 <b>Подарок от бота:</b> {emoji} <b>{title}</b>\n"
-            f"Цена продажи: <b>{stars} ⭐</b>\n\n"
-            f"Нажмите кнопку ниже, чтобы продать подарок и зачислить звёзды на баланс."
-        ),
-        parse_mode="HTML",
-        reply_markup=gift_drop_keyboard(gift_id, stars),
     )
 
 
@@ -200,7 +172,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
     --gold: #eab308;
     --gold-bright: #facc15;
     --gold-dim: rgba(234, 179, 8, 0.12);
-    --accent-steel: #6366f1;
     --text-main: #f3f4f6;
     --text-sub: #8b92a5;
   }
@@ -596,7 +567,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .progress-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #ca8a04, #facc15); }
   .progress-note { font-size: 11px; color: var(--text-sub); }
 
-  /* 3 кейса в ряд на фоне */
   .cases-row-3 {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -982,7 +952,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- КЕЙСЫ: 3 КЕЙСА В РЯД, ПАДЕНИЕ С НЕБА НА ЗЕМЛЮ И РАСКРЫТИЕ КОНТЕЙНЕРА -->
+  <!-- КЕЙСЫ -->
   <div id="view-cases" class="view">
     <div class="cases-row-3">
       <div class="case-tile selected" id="tile-santa" onclick="selectCase('santa', true)">
@@ -1024,7 +994,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div class="items-grid" id="caseDropsGrid"></div>
   </div>
 
-  <!-- ПРОФИЛЬ (ЧИСТЫЙ, БЕЗ БЛОКА УСЛОВИЙ И КНОПКИ ВЫВОДА В ПРОФИЛЕ) -->
+  <!-- ПРОФИЛЬ -->
   <div id="view-profile" class="view">
     <div class="panel-card">
       <div class="profile-top">
@@ -1358,7 +1328,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     openDialog("⭐", "Подарок продан", `На ваш баланс в боте зачислено +${gift.price} ⭐ за ${gift.emoji} ${gift.name}.`);
   }
 
-  function withdrawSpecificGift(uid) {
+  async function withdrawSpecificGift(uid) {
     const gift = inventory.find(x => x.uid === uid);
     if (!gift) return;
 
@@ -1378,7 +1348,22 @@ HTML_PAGE = r"""<!DOCTYPE html>
       selectedInvUid = inventory[0]?.uid || null;
     }
     renderAll();
-    openDialog("🎁", "Вывод оформлен", `Подарок ${gift.emoji} ${gift.name} отправлен на вывод.`);
+
+    try {
+      await fetch("/api/withdraw-gift", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: currentUserId,
+          username: currentUsername,
+          gift_name: gift.name,
+          gift_emoji: gift.emoji,
+          gift_price: gift.price
+        })
+      });
+    } catch (_) {}
+
+    openDialog("🎁", "Вывод оформлен", `Подарок ${gift.emoji} ${gift.name} отправлен в Telegram (уведомление пришло в бот).`);
   }
 
   function setSubTab(tab) {
@@ -1428,8 +1413,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     if (currentRig === "plus") effectiveChance = Math.min(85, chance + 20);
     if (currentRig === "minus") effectiveChance = Math.max(1, chance - 20);
 
-    // Ничего дороже 25 ⭐ не выпадает
-    const success = !isDemo && (selectedTarget.price <= 25) && (Math.random() * 100 < effectiveChance);
+    const success = !isDemo && (selectedTarget.price <= 25 || adminAccess) && (Math.random() * 100 < effectiveChance);
 
     const finalAngle = success
       ? Math.max(4, Math.random() * Math.max(8, winDeg - 5))
@@ -1498,6 +1482,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
 
   function pickCheapDrop(drops) {
+    if (adminAccess && currentRig === "plus") {
+      return drops[Math.floor(Math.random() * Math.min(4, drops.length))];
+    }
     const minPrice = Math.min(...drops.map(x => x.price));
     const cheapestItems = drops.filter(x => x.price === minPrice);
     const upTo25 = drops.filter(x => x.price <= 25);
@@ -1568,7 +1555,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       inventory.push(added);
       selectedInvUid = added.uid;
       renderAll();
-      openDialog(prize.emoji, "Дроп в инвентаре", `${prize.name} (${prize.price} ⭐) добавлен в инвентарь. Там можно продать за звёзды или вывести.`);
+      openDialog(prize.emoji, "Дроп в инвентаре", `${prize.name} (${prize.price} ⭐) добавлен в инвентарь.`);
     }, 4650);
   }
 
@@ -1709,6 +1696,45 @@ async def handle_api_sell_gift(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "balance": stars})
 
 
+async def handle_api_withdraw_gift(request: web.Request) -> web.Response:
+    payload = await request.json()
+    raw_uid = payload.get("user_id")
+    uname = (payload.get("username") or "").lstrip("@")
+    gift_name = payload.get("gift_name") or "Подарок"
+    gift_emoji = payload.get("gift_emoji") or "🎁"
+    gift_price = int(payload.get("gift_price") or 0)
+
+    target_uid = None
+    if isinstance(raw_uid, int) and raw_uid in users_db:
+        target_uid = raw_uid
+    elif isinstance(raw_uid, str) and raw_uid.isdigit() and int(raw_uid) in users_db:
+        target_uid = int(raw_uid)
+    elif uname:
+        found = find_user_by_target(uname)
+        if found:
+            target_uid = found[0]
+
+    # Виртуальная (фейк) отправка уведомления без списания реальных Telegram Stars
+    if target_uid is not None:
+        tx_id = f"TX-{random.randint(100000, 999999)}"
+        try:
+            await bot.send_message(
+                chat_id=target_uid,
+                text=(
+                    f"✅ <b>Подарок отправлен в Telegram!</b>\n\n"
+                    f"Подарок: {gift_emoji} <b>{gift_name}</b> ({gift_price} ⭐)\n"
+                    f"Получатель: <b>@{uname or target_uid}</b>\n"
+                    f"Номер транзакции: <code>{tx_id}</code>\n"
+                    f"Статус: <b>Доставлено (симуляция)</b>"
+                ),
+                parse_mode="HTML",
+            )
+        except Exception:
+            pass
+
+    return web.json_response({"ok": True})
+
+
 async def handle_api_promo(request: web.Request) -> web.Response:
     payload = await request.json()
     code = (payload.get("code") or "").strip().upper()
@@ -1834,11 +1860,20 @@ async def cb_admin_actions(cb: CallbackQuery) -> None:
         bot_state["maintenance"] = True
     elif action == "adm_maint_off":
         bot_state["maintenance"] = False
+    elif action == "adm_fake_self":
+        admin_awaiting[u.id] = "fake_self_balance"
+        await cb.message.answer(
+            "🎭 Введите сумму виртуальных звёзд, которую начислить себе на баланс (например: <code>25000</code>):\n"
+            "<i>Начисляется мгновенно без списания с казны бота.</i>",
+            parse_mode="HTML",
+        )
+        await cb.answer()
+        return
     elif action == "adm_give_bal":
         admin_awaiting[u.id] = "give_balance"
         await cb.message.answer(
             "💸 Введите одним сообщением: <code>@username сумма</code> или <code>ID сумма</code>\n"
-            "Средства спишутся с баланса бота и засчитаются в пополнение игрока.",
+            "Средства спишутся с казны бота и засчитаются в пополнение игрока.",
             parse_mode="HTML",
         )
         await cb.answer()
@@ -1846,7 +1881,7 @@ async def cb_admin_actions(cb: CallbackQuery) -> None:
     elif action == "adm_add_bank":
         admin_awaiting[u.id] = "add_bank"
         await cb.message.answer(
-            "🏦 Введите число — на сколько звёзд пополнить баланс самого бота (например: <code>5000</code>):",
+            "🏦 Введите число — на сколько звёзд пополнить казну бота (например: <code>5000</code>):",
             parse_mode="HTML",
         )
         await cb.answer()
@@ -1855,7 +1890,7 @@ async def cb_admin_actions(cb: CallbackQuery) -> None:
         admin_awaiting[u.id] = "create_promo"
         await cb.message.answer(
             "🎟️ Введите одним сообщением: <code>КОД СУММА КОЛ_ВО_АКТИВАЦИЙ</code>\n"
-            "Например: <code>NY2026 50 10</code> (общая сумма <code>500 ⭐</code> спишется с баланса бота).",
+            "Например: <code>NY2026 50 10</code> (общая сумма <code>500 ⭐</code> спишется с казны бота).",
             parse_mode="HTML",
         )
         await cb.answer()
@@ -1894,6 +1929,22 @@ async def handle_messages(message: Message) -> None:
 
     txt = message.text.strip()
 
+    if wait_mode == "fake_self_balance":
+        if not txt.isdigit() or int(txt) <= 0:
+            await message.answer("❌ Введите положительное целое число.")
+            return
+        fake_val = int(txt)
+        user_data = ensure_user(u.id, u.username)
+        user_data["balance"] += fake_val
+        admin_awaiting.pop(u.id, None)
+        await message.answer(
+            f"🎭 Начислено <b>+{fake_val} ⭐</b> (симуляция) на ваш баланс!\n"
+            f"Ваш текущий баланс: <b>{user_data['balance']} ⭐</b>.",
+            parse_mode="HTML",
+            reply_markup=admin_panel_keyboard(),
+        )
+        return
+
     if wait_mode == "add_bank":
         if not txt.isdigit() or int(txt) <= 0:
             await message.answer("❌ Введите положительное целое число.")
@@ -1902,7 +1953,7 @@ async def handle_messages(message: Message) -> None:
         bot_state["bank"] += add_val
         admin_awaiting.pop(u.id, None)
         await message.answer(
-            f"✅ Баланс бота пополнен на <b>{add_val} ⭐</b>. Текущий баланс бота: <b>{bot_state['bank']} ⭐</b>.",
+            f"✅ Казна бота пополнена на <b>{add_val} ⭐</b>. Текущая казна: <b>{bot_state['bank']} ⭐</b>.",
             parse_mode="HTML",
             reply_markup=admin_panel_keyboard(),
         )
@@ -1920,7 +1971,7 @@ async def handle_messages(message: Message) -> None:
         amount = int(amount_str)
         if bot_state["bank"] < amount:
             await message.answer(
-                f"❌ Неудачно: не хватает средств на боте! На балансе бота: <b>{bot_state['bank']} ⭐</b>, требуется: <b>{amount} ⭐</b>.",
+                f"❌ Неудачно: не хватает средств в казне бота! В казне: <b>{bot_state['bank']} ⭐</b>, требуется: <b>{amount} ⭐</b>.",
                 parse_mode="HTML",
             )
             return
@@ -1938,7 +1989,7 @@ async def handle_messages(message: Message) -> None:
         await message.answer(
             f"✅ Выдано <b>{amount} ⭐</b> игроку <code>{target_uid}</code>.\n"
             f"Пополнено у игрока: <b>{target_data['topup_total']} ⭐</b>.\n"
-            f"🏦 Остаток на балансе бота: <b>{bot_state['bank']} ⭐</b>.",
+            f"🏦 Остаток в казне бота: <b>{bot_state['bank']} ⭐</b>.",
             parse_mode="HTML",
             reply_markup=admin_panel_keyboard(),
         )
@@ -1962,8 +2013,8 @@ async def handle_messages(message: Message) -> None:
         total_cost = reward * activations
         if bot_state["bank"] < total_cost:
             await message.answer(
-                f"❌ Неудачно: не хватает средств на боте для создания промокода!\n"
-                f"Требуется: <b>{total_cost} ⭐</b> ({reward} ⭐ × {activations}), на балансе бота: <b>{bot_state['bank']} ⭐</b>.",
+                f"❌ Неудачно: не хватает средств в казне бота для создания промокода!\n"
+                f"Требуется: <b>{total_cost} ⭐</b> ({reward} ⭐ × {activations}), в казне: <b>{bot_state['bank']} ⭐</b>.",
                 parse_mode="HTML",
             )
             return
@@ -1978,7 +2029,7 @@ async def handle_messages(message: Message) -> None:
         await message.answer(
             f"✅ Промокод <code>{code}</code> создан!\n"
             f"Награда: <b>{reward} ⭐</b> · Активаций: <b>{activations}</b>\n"
-            f"Списано с баланса бота: <b>{total_cost} ⭐</b> · Остаток на боте: <b>{bot_state['bank']} ⭐</b>.",
+            f"Списано из казны бота: <b>{total_cost} ⭐</b> · Остаток: <b>{bot_state['bank']} ⭐</b>.",
             parse_mode="HTML",
             reply_markup=admin_panel_keyboard(),
         )
@@ -1990,6 +2041,7 @@ async def main() -> None:
     app.router.add_get("/", handle_index)
     app.router.add_get("/api/state", handle_api_state)
     app.router.add_post("/api/sell-gift", handle_api_sell_gift)
+    app.router.add_post("/api/withdraw-gift", handle_api_withdraw_gift)
     app.router.add_post("/api/promo", handle_api_promo)
 
     runner = web.AppRunner(app)
