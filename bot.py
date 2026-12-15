@@ -1,5 +1,4 @@
 import asyncio
-import json
 import os
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F
@@ -35,6 +34,10 @@ bot_state = {
 users_db: dict[int, dict] = {}
 promocodes_db: dict[str, dict] = {}
 admin_awaiting: dict[int, str] = {}
+
+# Подарки, скинутые ботом в чат: {gift_id: {"owner_id": int | None, "title": str, "emoji": str, "stars": int, "sold": bool}}
+dropped_gifts_db: dict[str, dict] = {}
+gift_counter = 0
 
 
 def is_admin(username: str | None) -> bool:
@@ -91,8 +94,21 @@ def user_start_keyboard() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="❄️ Открыть UPGRADERGIFT",
+                    text="⚡ Открыть UPGRADERGIFT",
                     web_app=WebAppInfo(url=WEBAPP_URL),
+                )
+            ]
+        ]
+    )
+
+
+def gift_drop_keyboard(gift_id: str, stars: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=f"⭐ Продать за {stars} ⭐",
+                    callback_data=f"sell_gift:{gift_id}",
                 )
             ]
         ]
@@ -137,6 +153,35 @@ def format_admin_text() -> str:
     )
 
 
+async def send_sellable_gift_drop(
+    chat_id: int,
+    emoji: str,
+    title: str,
+    stars: int,
+    owner_id: int | None = None,
+) -> None:
+    global gift_counter
+    gift_counter += 1
+    gift_id = f"g_{gift_counter}"
+    dropped_gifts_db[gift_id] = {
+        "owner_id": owner_id,
+        "title": title,
+        "emoji": emoji,
+        "stars": stars,
+        "sold": False,
+    }
+    await bot.send_message(
+        chat_id=chat_id,
+        text=(
+            f"🎁 <b>Подарок от бота:</b> {emoji} <b>{title}</b>\n"
+            f"Цена продажи: <b>{stars} ⭐</b>\n\n"
+            f"Нажмите кнопку ниже, чтобы продать подарок и зачислить звёзды на баланс."
+        ),
+        parse_mode="HTML",
+        reply_markup=gift_drop_keyboard(gift_id, stars),
+    )
+
+
 HTML_PAGE = r"""<!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -146,32 +191,35 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
-    --bg-grad: radial-gradient(circle at 50% -10%, #1d294d 0%, #0b0f1d 45%, #070911 100%);
-    --surface: rgba(17, 22, 38, 0.88);
-    --border: rgba(255, 255, 255, 0.08);
-    --accent: #7c5cff;
-    --accent-2: #38bdf8;
-    --gold: #fbbf24;
-    --gold-soft: rgba(251, 191, 36, 0.14);
-    --text: #f8fafc;
-    --muted: #94a3b8;
+    --bg-base: #06070a;
+    --bg-vignette: radial-gradient(circle at 50% 0%, #161822 0%, #090a0f 52%, #050608 100%);
+    --card-bg: rgba(15, 17, 24, 0.92);
+    --card-elev: rgba(22, 25, 35, 0.96);
+    --hairline: rgba(255, 255, 255, 0.08);
+    --hairline-strong: rgba(255, 255, 255, 0.16);
+    --gold: #eab308;
+    --gold-bright: #facc15;
+    --gold-dim: rgba(234, 179, 8, 0.12);
+    --accent-steel: #6366f1;
+    --text-main: #f3f4f6;
+    --text-sub: #8b92a5;
   }
 
   * {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", "Segoe UI", Roboto, sans-serif;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
   }
 
   body {
-    background: var(--bg-grad);
-    color: var(--text);
+    background: var(--bg-vignette);
+    color: var(--text-main);
     min-height: 100vh;
     overflow-x: hidden;
-    padding: 12px 12px 88px;
+    padding: 12px 12px 86px;
     position: relative;
   }
 
@@ -186,13 +234,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .flake {
     position: absolute;
     top: -16px;
-    color: rgba(226, 238, 255, 0.72);
+    color: rgba(210, 218, 235, 0.36);
     animation: snowFall linear infinite;
   }
 
   @keyframes snowFall {
     0% { transform: translate3d(0, -16px, 0) rotate(0deg); }
-    50% { transform: translate3d(14px, 50vh, 0) rotate(180deg); }
+    50% { transform: translate3d(12px, 50vh, 0) rotate(180deg); }
     100% { transform: translate3d(-10px, 108vh, 0) rotate(360deg); }
   }
 
@@ -200,7 +248,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     display: none;
     position: fixed;
     inset: 0;
-    background: #070a13;
+    background: #050608;
     z-index: 100;
     flex-direction: column;
     align-items: center;
@@ -222,73 +270,84 @@ HTML_PAGE = r"""<!DOCTYPE html>
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    backdrop-filter: blur(16px);
-    border-radius: 18px;
-    padding: 10px 12px;
+    background: var(--card-bg);
+    border: 1px solid var(--hairline);
+    backdrop-filter: blur(18px);
+    border-radius: 16px;
+    padding: 9px 11px;
     margin-bottom: 12px;
   }
 
-  .brand { display: flex; align-items: center; gap: 7px; font-weight: 900; font-size: 13px; }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 800;
+    font-size: 12px;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+  }
 
   .brand-icon {
     width: 26px;
     height: 26px;
-    border-radius: 9px;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border-radius: 8px;
+    background: linear-gradient(145deg, #232736, #101218);
+    border: 1px solid var(--hairline-strong);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 14px;
+    font-size: 13px;
+    color: var(--gold);
   }
 
-  .santa-trigger { font-size: 18px; cursor: pointer; transition: transform 0.25s ease; }
-  .santa-trigger:active { transform: scale(1.35) rotate(-12deg); }
+  .santa-trigger { font-size: 16px; cursor: pointer; opacity: 0.9; }
 
-  .header-right { display: flex; align-items: center; gap: 7px; }
+  .header-right { display: flex; align-items: center; gap: 6px; }
 
   .pill-btn {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--border);
-    color: var(--text);
-    border-radius: 12px;
-    padding: 7px 10px;
-    font-size: 12px;
+    background: var(--card-elev);
+    border: 1px solid var(--hairline);
+    color: var(--text-main);
+    border-radius: 11px;
+    padding: 6px 10px;
+    font-size: 11px;
     font-weight: 700;
     cursor: pointer;
+    letter-spacing: 0.2px;
   }
 
   .balance-pill {
     display: flex;
     align-items: center;
     gap: 6px;
-    background: var(--gold-soft);
-    border: 1px solid rgba(251, 191, 36, 0.35);
-    border-radius: 12px;
-    padding: 4px 5px 4px 10px;
-    color: var(--gold);
+    background: var(--gold-dim);
+    border: 1px solid rgba(234, 179, 8, 0.32);
+    border-radius: 11px;
+    padding: 4px 5px 4px 9px;
+    color: var(--gold-bright);
     font-weight: 800;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .add-star-btn {
-    width: 24px;
-    height: 24px;
-    border-radius: 8px;
-    border: none;
-    background: linear-gradient(135deg, #7c5cff, #5b38eb);
-    color: #fff;
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    border: 1px solid rgba(234, 179, 8, 0.45);
+    background: linear-gradient(180deg, #eab308, #ca8a04);
+    color: #090a0f;
     font-weight: 900;
-    font-size: 15px;
+    font-size: 14px;
+    line-height: 1;
     cursor: pointer;
   }
 
-  .view { display: none; animation: fadeIn 0.22s ease; }
+  .view { display: none; animation: fadeIn 0.2s ease; }
   .view.active { display: block; }
 
   @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(5px); }
+    from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: translateY(0); }
   }
 
@@ -301,10 +360,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
 
   .slot-box {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    height: 118px;
+    background: var(--card-bg);
+    border: 1px solid var(--hairline);
+    border-radius: 16px;
+    height: 116px;
     padding: 10px;
     display: flex;
     flex-direction: column;
@@ -315,18 +374,19 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
 
   .slot-box.target {
-    background: linear-gradient(160deg, rgba(124, 92, 255, 0.16), rgba(17, 22, 38, 0.92));
+    border-color: rgba(234, 179, 8, 0.28);
+    background: linear-gradient(175deg, rgba(234, 179, 8, 0.06), rgba(15, 17, 24, 0.96));
   }
 
-  .slot-ico { font-size: 34px; margin-bottom: 5px; }
-  .slot-name { font-size: 11px; font-weight: 800; text-transform: uppercase; }
-  .slot-val { font-size: 12px; font-weight: 800; color: var(--gold); margin-top: 3px; }
-  .slot-divider { text-align: center; color: var(--muted); font-size: 16px; font-weight: 800; }
+  .slot-ico { font-size: 32px; margin-bottom: 5px; }
+  .slot-name { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; }
+  .slot-val { font-size: 11px; font-weight: 800; color: var(--gold-bright); margin-top: 3px; }
+  .slot-divider { text-align: center; color: var(--text-sub); font-size: 15px; font-weight: 700; }
 
   .radar-stage {
     position: relative;
-    width: 232px;
-    height: 232px;
+    width: 228px;
+    height: 228px;
     margin: 6px auto 14px;
     display: flex;
     align-items: center;
@@ -339,27 +399,27 @@ HTML_PAGE = r"""<!DOCTYPE html>
     border-radius: 50%;
     background: conic-gradient(
       from 0deg,
-      rgba(124, 92, 255, 0.92) 0deg var(--win-angle, 90deg),
-      rgba(255, 255, 255, 0.06) var(--win-angle, 90deg) 360deg
+      rgba(234, 179, 8, 0.92) 0deg var(--win-angle, 90deg),
+      rgba(255, 255, 255, 0.05) var(--win-angle, 90deg) 360deg
     );
-    padding: 15px;
-    box-shadow: 0 0 34px rgba(124, 92, 255, 0.24);
+    padding: 14px;
+    box-shadow: 0 0 36px rgba(0, 0, 0, 0.65);
   }
 
   .radar-core {
     width: 100%;
     height: 100%;
     border-radius: 50%;
-    background: radial-gradient(circle at top, #171e36 0%, #0c101d 100%);
-    border: 1px dashed rgba(255, 255, 255, 0.14);
+    background: radial-gradient(circle at top, #181b26 0%, #090a0f 100%);
+    border: 1px solid var(--hairline);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
   }
 
-  .radar-percent { font-size: 30px; font-weight: 900; }
-  .radar-caption { font-size: 11px; color: var(--muted); margin-top: 3px; font-weight: 600; }
+  .radar-percent { font-size: 29px; font-weight: 900; letter-spacing: -0.5px; }
+  .radar-caption { font-size: 10px; color: var(--text-sub); margin-top: 3px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
 
   .radar-needle-wrap {
     position: absolute;
@@ -377,9 +437,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
     transform: translateX(-50%);
     width: 0;
     height: 0;
-    border-left: 10px solid transparent;
-    border-right: 10px solid transparent;
-    border-top: 18px solid var(--gold);
+    border-left: 9px solid transparent;
+    border-right: 9px solid transparent;
+    border-top: 17px solid var(--gold-bright);
   }
 
   .presets-bar {
@@ -390,10 +450,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
 
   .preset-btn {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: #cbd5e1;
-    border-radius: 10px;
+    background: var(--card-bg);
+    border: 1px solid var(--hairline);
+    color: var(--text-sub);
+    border-radius: 9px;
     padding: 8px 0;
     font-size: 11px;
     font-weight: 800;
@@ -401,37 +461,39 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
 
   .preset-btn.active {
-    background: rgba(124, 92, 255, 0.25);
-    border-color: var(--accent);
-    color: #fff;
+    background: var(--gold-dim);
+    border-color: rgba(234, 179, 8, 0.5);
+    color: var(--gold-bright);
   }
 
-  .sub-hint { text-align: center; font-size: 11px; color: var(--muted); margin-bottom: 9px; }
+  .sub-hint { text-align: center; font-size: 11px; color: var(--text-sub); margin-bottom: 9px; }
 
   .primary-btn {
     width: 100%;
     padding: 13px 16px;
-    border-radius: 15px;
-    border: none;
-    background: linear-gradient(90deg, #6d4aff 0%, #8b6eff 50%, #5835e8 100%);
-    color: #fff;
-    font-size: 14px;
-    font-weight: 800;
+    border-radius: 14px;
+    border: 1px solid rgba(234, 179, 8, 0.45);
+    background: linear-gradient(180deg, #facc15 0%, #ca8a04 100%);
+    color: #07080b;
+    font-size: 13px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
     cursor: pointer;
     margin-bottom: 8px;
-    box-shadow: 0 6px 22px rgba(124, 92, 255, 0.4);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   }
 
-  .primary-btn:disabled { opacity: 0.48; cursor: not-allowed; }
+  .primary-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
   .ghost-btn {
     width: 100%;
     padding: 11px 14px;
-    border-radius: 15px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: #cbd5e1;
-    font-size: 12px;
+    border-radius: 14px;
+    background: var(--card-bg);
+    border: 1px solid var(--hairline);
+    color: var(--text-sub);
+    font-size: 11px;
     font-weight: 700;
     cursor: pointer;
     margin-bottom: 10px;
@@ -441,9 +503,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 5px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 15px;
+    background: var(--card-bg);
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
     padding: 4px;
     margin-bottom: 10px;
   }
@@ -453,14 +515,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
     text-align: center;
     font-size: 11px;
     font-weight: 800;
-    color: var(--muted);
-    border-radius: 11px;
+    color: var(--text-sub);
+    border-radius: 10px;
     cursor: pointer;
   }
 
   .tab-pill.active {
-    background: linear-gradient(135deg, #7c5cff, #5d3be8);
-    color: #fff;
+    background: var(--card-elev);
+    border: 1px solid var(--hairline-strong);
+    color: var(--text-main);
   }
 
   .items-grid {
@@ -471,49 +534,69 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
 
   .card-item {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 15px;
-    padding: 10px 6px;
+    background: var(--card-bg);
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+    padding: 9px 6px;
     text-align: center;
     cursor: pointer;
   }
 
   .card-item.active {
-    border-color: var(--gold);
-    background: linear-gradient(160deg, rgba(251, 191, 36, 0.14), rgba(17, 22, 38, 0.95));
+    border-color: rgba(234, 179, 8, 0.55);
+    background: linear-gradient(175deg, rgba(234, 179, 8, 0.08), rgba(15, 17, 24, 0.96));
   }
 
-  .card-item .ic { font-size: 28px; display: block; margin-bottom: 4px; }
+  .card-item .ic { font-size: 26px; display: block; margin-bottom: 4px; }
   .card-item .nm { font-size: 10px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .card-item .pr { font-size: 11px; font-weight: 800; color: var(--gold); margin-top: 3px; }
+  .card-item .pr { font-size: 11px; font-weight: 800; color: var(--gold-bright); margin-top: 2px; }
 
-  .sell-mini-btn {
+  .item-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
     margin-top: 6px;
+  }
+
+  .btn-sell-item {
     width: 100%;
-    padding: 4px 6px;
+    padding: 5px 4px;
     border-radius: 8px;
-    border: 1px solid rgba(251, 191, 36, 0.4);
-    background: rgba(251, 191, 36, 0.14);
-    color: var(--gold);
-    font-size: 10px;
+    border: 1px solid rgba(234, 179, 8, 0.45);
+    background: rgba(234, 179, 8, 0.14);
+    color: var(--gold-bright);
+    font-size: 9px;
+    font-weight: 900;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  .btn-withdraw-item {
+    width: 100%;
+    padding: 5px 4px;
+    border-radius: 8px;
+    border: 1px solid var(--hairline-strong);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-main);
+    font-size: 9px;
     font-weight: 800;
+    text-transform: uppercase;
     cursor: pointer;
   }
 
   .progress-panel {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 16px;
+    background: var(--card-bg);
+    border: 1px solid var(--hairline);
+    border-radius: 15px;
     padding: 12px;
   }
 
-  .progress-top { display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; margin-bottom: 8px; }
-  .progress-track { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin-bottom: 8px; }
-  .progress-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
-  .progress-note { font-size: 11px; color: var(--muted); }
+  .progress-top { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; margin-bottom: 8px; }
+  .progress-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); overflow: hidden; margin-bottom: 8px; }
+  .progress-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #ca8a04, #facc15); }
+  .progress-note { font-size: 11px; color: var(--text-sub); }
 
-  /* 3 кейса в ряд как на скринах */
+  /* 3 кейса в ряд на фоне */
   .cases-row-3 {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -522,54 +605,111 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
 
   .case-tile {
-    background: linear-gradient(170deg, rgba(35, 62, 118, 0.45) 0%, rgba(14, 19, 34, 0.92) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 16px;
+    background: var(--card-bg);
+    border: 1px solid var(--hairline);
+    border-radius: 15px;
     padding: 10px 6px;
     text-align: center;
     cursor: pointer;
-    transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    transition: transform 0.18s ease, border-color 0.2s ease;
   }
 
   .case-tile.selected {
-    border-color: #3b82f6;
-    box-shadow: 0 0 18px rgba(59, 130, 246, 0.35);
+    border-color: rgba(234, 179, 8, 0.6);
+    background: linear-gradient(175deg, rgba(234, 179, 8, 0.09), rgba(15, 17, 24, 0.96));
     transform: translateY(-2px);
   }
 
-  .case-tile-ico { font-size: 34px; margin-bottom: 4px; }
-  .case-tile-title { font-size: 10px; font-weight: 900; letter-spacing: 0.2px; }
+  .case-tile-ico { font-size: 32px; margin-bottom: 4px; }
+  .case-tile-title { font-size: 10px; font-weight: 900; letter-spacing: 0.4px; text-transform: uppercase; }
   .case-tile-price {
     display: inline-block;
     margin-top: 6px;
-    background: linear-gradient(180deg, #3b82f6, #1d4ed8);
-    color: #fff;
-    font-size: 11px;
+    background: var(--gold-dim);
+    border: 1px solid rgba(234, 179, 8, 0.35);
+    color: var(--gold-bright);
+    font-size: 10px;
     font-weight: 900;
-    padding: 4px 10px;
-    border-radius: 9px;
+    padding: 3px 9px;
+    border-radius: 8px;
+  }
+
+  @keyframes caseDropToGround {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, -180px, 0) scale(0.85) rotate(-5deg);
+    }
+    68% {
+      opacity: 1;
+      transform: translate3d(0, 5px, 0) scale(1.02) rotate(1.5deg);
+    }
+    84% {
+      transform: translate3d(0, -3px, 0) scale(0.99) rotate(-1deg);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    }
+  }
+
+  .case-drop-anim {
+    animation: caseDropToGround 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .ground-shadow {
+    width: 108px;
+    height: 10px;
+    margin: 0 auto 8px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(234, 179, 8, 0.25) 0%, rgba(0, 0, 0, 0) 75%);
   }
 
   .case-stage {
-    background: linear-gradient(165deg, rgba(30, 58, 110, 0.42) 0%, rgba(14, 19, 34, 0.92) 100%);
-    border: 1px solid rgba(96, 165, 250, 0.22);
-    border-radius: 20px;
+    background: var(--card-bg);
+    border: 1px solid var(--hairline);
+    border-radius: 18px;
     padding: 14px;
     margin-bottom: 12px;
     text-align: center;
   }
 
-  .case-hero-ico { font-size: 46px; }
-  .case-heading { font-size: 17px; font-weight: 900; margin: 4px 0 6px; }
+  .container-lid {
+    display: inline-block;
+    font-size: 22px;
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+    transform-origin: left bottom;
+  }
+
+  .case-stage.unboxing .container-lid {
+    transform: translate3d(-22px, -20px, 0) rotate(-36deg);
+    opacity: 0.45;
+  }
+
+  .case-hero-ico {
+    font-size: 44px;
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .case-stage.unboxing .case-hero-ico {
+    transform: scale(1.14) translateY(-3px);
+  }
+
+  .case-heading { font-size: 16px; font-weight: 900; letter-spacing: 0.5px; margin: 4px 0 6px; text-transform: uppercase; }
 
   .strip-viewport {
     position: relative;
     overflow: hidden;
     height: 102px;
-    border-radius: 15px;
-    background: rgba(7, 10, 19, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    background: #07080c;
+    border: 1px solid var(--hairline);
     margin: 8px 0 12px;
+    transition: border-color 0.35s ease, box-shadow 0.35s ease;
+  }
+
+  .case-stage.unboxing .strip-viewport {
+    border-color: rgba(234, 179, 8, 0.55);
+    box-shadow: 0 0 24px rgba(234, 179, 8, 0.14);
   }
 
   .strip-center-marker {
@@ -578,7 +718,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     bottom: 0;
     left: 50%;
     width: 2px;
-    background: var(--gold);
+    background: var(--gold-bright);
     z-index: 6;
   }
 
@@ -595,9 +735,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .strip-card {
     min-width: 82px;
     height: 82px;
-    border-radius: 13px;
-    background: linear-gradient(180deg, #1e263e 0%, #121726 100%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    background: linear-gradient(180deg, #171a24 0%, #0d0f16 100%);
+    border: 1px solid var(--hairline);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -606,22 +746,24 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
 
   .open-case-btn {
-    background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
-    color: #fff;
-    border: none;
-    border-radius: 13px;
-    padding: 11px 28px;
-    font-size: 14px;
+    background: linear-gradient(180deg, #facc15 0%, #ca8a04 100%);
+    color: #07080b;
+    border: 1px solid rgba(234, 179, 8, 0.5);
+    border-radius: 12px;
+    padding: 11px 26px;
+    font-size: 13px;
     font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
     cursor: pointer;
   }
 
-  .open-case-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .open-case-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
   .panel-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 18px;
+    background: var(--card-bg);
+    border: 1px solid var(--hairline);
+    border-radius: 16px;
     padding: 14px;
     margin-bottom: 12px;
   }
@@ -629,62 +771,53 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .profile-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 
   .avatar-box {
-    width: 56px;
-    height: 56px;
-    border-radius: 16px;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    width: 54px;
+    height: 54px;
+    border-radius: 15px;
+    background: linear-gradient(145deg, #222634, #0f1118);
+    border: 1px solid var(--hairline-strong);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 24px;
+    font-size: 22px;
     font-weight: 900;
+    color: var(--gold-bright);
   }
 
   .stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
   .stat-cell {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid var(--border);
-    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
     padding: 10px;
     text-align: center;
   }
 
-  .stat-label { font-size: 11px; color: var(--muted); font-weight: 600; }
-  .stat-num { font-size: 18px; font-weight: 900; margin-top: 3px; }
+  .stat-label { font-size: 11px; color: var(--text-sub); font-weight: 600; }
+  .stat-num { font-size: 17px; font-weight: 900; margin-top: 3px; }
 
   .ref-box {
-    margin-top: 10px;
-    background: rgba(0, 0, 0, 0.32);
-    border: 1px solid var(--border);
-    border-radius: 12px;
+    margin-top: 8px;
+    background: #07080c;
+    border: 1px solid var(--hairline);
+    border-radius: 11px;
     padding: 9px 10px;
     font-size: 11px;
-    color: #cbd5e1;
+    color: var(--text-sub);
     word-break: break-all;
     cursor: pointer;
-  }
-
-  .withdraw-box {
-    margin-top: 10px;
-    background: rgba(124, 92, 255, 0.08);
-    border: 1px solid rgba(124, 92, 255, 0.25);
-    border-radius: 13px;
-    padding: 10px;
-    font-size: 11px;
-    color: #cbd5e1;
-    line-height: 1.45;
   }
 
   .input-row { display: flex; gap: 8px; margin-top: 8px; }
 
   .text-input {
     width: 100%;
-    background: rgba(0, 0, 0, 0.38);
-    border: 1px solid var(--border);
-    border-radius: 12px;
+    background: #07080c;
+    border: 1px solid var(--hairline);
+    border-radius: 11px;
     padding: 10px 12px;
-    color: #fff;
+    color: var(--text-main);
     font-size: 13px;
     outline: none;
   }
@@ -692,13 +825,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .input-row .text-input { flex: 1; }
 
   .gold-btn {
-    background: linear-gradient(135deg, #fbbf24, #d97706);
-    color: #0b0f1d;
+    background: linear-gradient(180deg, #facc15, #ca8a04);
+    color: #07080b;
     border: none;
-    border-radius: 12px;
-    padding: 0 16px;
+    border-radius: 11px;
+    padding: 0 15px;
     font-weight: 900;
-    font-size: 12px;
+    font-size: 11px;
+    text-transform: uppercase;
     cursor: pointer;
   }
 
@@ -707,9 +841,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
     bottom: 0;
     left: 0;
     right: 0;
-    background: rgba(10, 14, 25, 0.94);
-    border-top: 1px solid var(--border);
-    backdrop-filter: blur(16px);
+    background: rgba(7, 8, 12, 0.96);
+    border-top: 1px solid var(--hairline);
+    backdrop-filter: blur(18px);
     display: flex;
     justify-content: space-around;
     padding: 8px 0 12px;
@@ -717,21 +851,23 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
 
   .nav-btn {
-    color: var(--muted);
-    font-size: 11px;
+    color: var(--text-sub);
+    font-size: 10px;
     font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
     text-align: center;
     cursor: pointer;
   }
 
-  .nav-btn.active { color: #fff; }
-  .nav-btn span { display: block; font-size: 18px; margin-bottom: 2px; }
+  .nav-btn.active { color: var(--gold-bright); }
+  .nav-btn span { display: block; font-size: 17px; margin-bottom: 2px; }
 
   .modal-backdrop {
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(3, 6, 14, 0.78);
+    background: rgba(2, 3, 6, 0.82);
     backdrop-filter: blur(6px);
     z-index: 60;
     align-items: center;
@@ -744,20 +880,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .modal-box {
     width: 100%;
     max-width: 340px;
-    background: #12182b;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 22px;
-    padding: 22px 18px;
+    background: #0e1017;
+    border: 1px solid var(--hairline-strong);
+    border-radius: 18px;
+    padding: 20px 18px;
     text-align: center;
   }
 </style>
 </head>
 <body>
 <div class="maint-overlay" id="maintOverlay">
-  <div style="font-size:52px; margin-bottom:12px;">🛠️</div>
-  <div style="font-size:20px; font-weight:900; margin-bottom:8px;">Ведутся технические работы</div>
-  <div style="font-size:13px; color:#94a3b8; max-width:300px; line-height:1.45;">
-    Приложение временно закрыто для всех игроков, кроме администратора. Скоро вернёмся!
+  <div style="font-size:44px; margin-bottom:10px;">🛠️</div>
+  <div style="font-size:18px; font-weight:900; margin-bottom:8px;">Ведутся технические работы</div>
+  <div style="font-size:12px; color:#8b92a5; max-width:300px; line-height:1.45;">
+    Доступ временно ограничен для всех пользователей, кроме администратора.
   </div>
 </div>
 
@@ -771,7 +907,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <span class="santa-trigger" id="santaTrigger" title="С Новым годом!">🎅</span>
     </div>
     <div class="header-right">
-      <button class="pill-btn" onclick="switchView('profile')">👤 Профиль</button>
+      <button class="pill-btn" onclick="switchView('profile')">Профиль</button>
       <div class="balance-pill">
         <span>⭐ <b id="topBalance">0</b></span>
         <button class="add-star-btn" onclick="openTopupInfo()">+</button>
@@ -830,14 +966,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     <div class="items-grid" id="subGrid"></div>
 
-    <button class="primary-btn" style="background: rgba(124, 92, 255, 0.2); border: 1px solid rgba(124, 92, 255, 0.45); box-shadow: none;" onclick="switchView('cases')">
-      🎁 Открыть кейсы ›
+    <button class="ghost-btn" style="border-color: rgba(234,179,8,0.28); color: var(--gold-bright); font-weight: 800;" onclick="switchView('cases')">
+      Перейти к кейсам ›
     </button>
 
     <div class="progress-panel">
       <div class="progress-top">
-        <span>❄️ Бонус за активность</span>
-        <span style="color:#a78bfa">0%</span>
+        <span>Бонус за активность</span>
+        <span style="color:var(--gold-bright)">0%</span>
       </div>
       <div class="progress-track">
         <div class="progress-fill"></div>
@@ -846,32 +982,32 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- КЕЙСЫ: 3 КЕЙСА В РЯД НА ФОНЕ -->
+  <!-- КЕЙСЫ: 3 КЕЙСА В РЯД, ПАДЕНИЕ С НЕБА НА ЗЕМЛЮ И РАСКРЫТИЕ КОНТЕЙНЕРА -->
   <div id="view-cases" class="view">
-    <div style="text-align:center; font-size:11px; color:#93c5fd; font-weight:800; letter-spacing:0.6px; margin-bottom:8px;">
-      ❄️ НОВОГОДНИЕ КЕЙСЫ ❄️
-    </div>
-
     <div class="cases-row-3">
-      <div class="case-tile selected" id="tile-santa" onclick="selectCase('santa')">
+      <div class="case-tile selected" id="tile-santa" onclick="selectCase('santa', true)">
         <div class="case-tile-ico">🎅</div>
         <div class="case-tile-title">САНТА</div>
         <div class="case-tile-price">99 ⭐</div>
       </div>
-      <div class="case-tile" id="tile-common" onclick="selectCase('common')">
+      <div class="case-tile" id="tile-common" onclick="selectCase('common', true)">
         <div class="case-tile-ico">🎩</div>
         <div class="case-tile-title">ОБЫЧНЫЙ</div>
         <div class="case-tile-price">89 ⭐</div>
       </div>
-      <div class="case-tile" id="tile-gta" onclick="selectCase('gta')">
+      <div class="case-tile" id="tile-gta" onclick="selectCase('gta', true)">
         <div class="case-tile-ico">🕶️</div>
         <div class="case-tile-title">GTA</div>
         <div class="case-tile-price">199 ⭐</div>
       </div>
     </div>
 
-    <div class="case-stage">
-      <div class="case-hero-ico" id="caseHeroIco">🎅</div>
+    <div class="case-stage" id="caseStage">
+      <div id="caseDropWrapper">
+        <div class="container-lid" id="containerLid">📦</div>
+        <div class="case-hero-ico" id="caseHeroIco">🎅</div>
+        <div class="ground-shadow"></div>
+      </div>
       <div class="case-heading" id="caseHeading">КЕЙС «САНТА»</div>
 
       <div class="strip-viewport">
@@ -882,28 +1018,28 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button class="open-case-btn" id="openCaseBtn" onclick="openCase()">ОТКРЫТЬ ЗА 99 ⭐</button>
     </div>
 
-    <div style="font-size:11px; font-weight:800; color:var(--muted); text-align:center; margin-bottom:8px;">
+    <div style="font-size:10px; font-weight:800; color:var(--text-sub); text-align:center; letter-spacing:0.6px; margin-bottom:8px;">
       ВОЗМОЖНЫЙ ДРОП ИЗ КЕЙСА
     </div>
     <div class="items-grid" id="caseDropsGrid"></div>
   </div>
 
-  <!-- ПРОФИЛЬ -->
+  <!-- ПРОФИЛЬ (ЧИСТЫЙ, БЕЗ БЛОКА УСЛОВИЙ И КНОПКИ ВЫВОДА В ПРОФИЛЕ) -->
   <div id="view-profile" class="view">
     <div class="panel-card">
       <div class="profile-top">
-        <div class="avatar-box" id="profAvatar">❄️</div>
+        <div class="avatar-box" id="profAvatar">U</div>
         <div>
           <div style="font-weight:900; font-size:16px;" id="profName">Игрок</div>
-          <div style="font-size:12px; color:var(--muted);" id="profHandle">@player</div>
-          <div style="font-size:11px; color:var(--muted);" id="profId">ID: 0</div>
+          <div style="font-size:12px; color:var(--text-sub);" id="profHandle">@player</div>
+          <div style="font-size:11px; color:var(--text-sub);" id="profId">ID: 0</div>
         </div>
       </div>
 
       <div class="stats-row">
         <div class="stat-cell">
           <div class="stat-label">Баланс</div>
-          <div class="stat-num" style="color:var(--gold);"><span id="profBalance">0</span> ⭐</div>
+          <div class="stat-num" style="color:var(--gold-bright);"><span id="profBalance">0</span> ⭐</div>
         </div>
         <div class="stat-cell">
           <div class="stat-label">Рефералов</div>
@@ -911,17 +1047,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </div>
       </div>
 
-      <div class="withdraw-box" id="withdrawStatusBox">
-        <b>Условия вывода подарков:</b><br>
-        • Рефералов: <b>0 / 4</b><br>
-        • Пополнено: <b>0 / 43 ⭐</b>
-      </div>
-
-      <button class="primary-btn" style="margin-top:10px; margin-bottom:0;" onclick="withdrawSelectedGift()">
-        🎁 Вывести выбранный подарок
-      </button>
-
-      <div style="font-size:11px; color:var(--muted); margin-top:12px; font-weight:700;">Ваша реферальная ссылка (нажмите, чтобы скопировать):</div>
+      <div style="font-size:11px; color:var(--text-sub); margin-top:12px; font-weight:700;">Ваша реферальная ссылка (нажмите, чтобы скопировать):</div>
       <div class="ref-box" id="refLinkBox" onclick="copyRefLink()">https://t.me/NFTGIFTUPGRADERGAME_bot?start=ref_0</div>
     </div>
 
@@ -936,12 +1062,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div class="panel-card">
       <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:800; margin-bottom:8px;">
         <span>🎲 Ежедневная рулетка</span>
-        <span style="color:var(--muted);">24 часа</span>
+        <span style="color:var(--text-sub);">24 часа</span>
       </div>
       <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:10px;">
         <div class="stat-cell" style="padding:8px 4px; font-size:11px;">🤍<br>Сердечко</div>
         <div class="stat-cell" style="padding:8px 4px; font-size:11px;">⭐<br>+4 Звезды</div>
-        <div class="stat-cell" style="padding:8px 4px; font-size:11px; border-color:var(--accent);">⭐<br>+1 Звезда</div>
+        <div class="stat-cell" style="padding:8px 4px; font-size:11px; border-color:rgba(234,179,8,0.5);">⭐<br>+1 Звезда</div>
         <div class="stat-cell" style="padding:8px 4px; font-size:11px;">🤍<br>Сердечко</div>
       </div>
       <button class="primary-btn" style="margin-bottom:0;" onclick="spinDailyWheel()">Крутить рулетку</button>
@@ -951,15 +1077,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
 <div class="bottom-bar">
   <div class="nav-btn active" id="nav-upgrader" onclick="switchView('upgrader')"><span>⚡</span>Апгрейд</div>
-  <div class="nav-btn" id="nav-cases" onclick="switchView('cases')"><span>🎄</span>Кейсы</div>
+  <div class="nav-btn" id="nav-cases" onclick="switchView('cases')"><span>📦</span>Кейсы</div>
   <div class="nav-btn" id="nav-profile" onclick="switchView('profile')"><span>👤</span>Профиль</div>
 </div>
 
 <div class="modal-backdrop" id="modalBackdrop" onclick="closeDialog()">
   <div class="modal-box" onclick="event.stopPropagation()">
-    <div style="font-size:44px; margin-bottom:8px;" id="dialogEmoji">❄️</div>
-    <div style="font-size:17px; font-weight:900; margin-bottom:6px;" id="dialogTitle">Уведомление</div>
-    <div style="font-size:13px; color:var(--muted); margin-bottom:14px; line-height:1.4;" id="dialogBody">Текст</div>
+    <div style="font-size:40px; margin-bottom:8px;" id="dialogEmoji">⚡</div>
+    <div style="font-size:16px; font-weight:900; margin-bottom:6px;" id="dialogTitle">Уведомление</div>
+    <div style="font-size:12px; color:var(--text-sub); margin-bottom:14px; line-height:1.45;" id="dialogBody">Текст</div>
     <button class="primary-btn" style="margin-bottom:0;" onclick="closeDialog()">Закрыть</button>
   </div>
 </div>
@@ -972,15 +1098,16 @@ HTML_PAGE = r"""<!DOCTYPE html>
   let adminAccess = false;
   let currentRig = "neutral";
   let currentUsername = "";
+  let currentUserId = 0;
 
   const snowLayer = document.getElementById("snowLayer");
-  for (let i = 0; i < 32; i++) {
+  for (let i = 0; i < 24; i++) {
     const el = document.createElement("div");
     el.className = "flake";
     el.textContent = ["❄", "❅", "❆"][i % 3];
     el.style.left = (Math.random() * 100) + "vw";
-    el.style.fontSize = (10 + Math.random() * 10) + "px";
-    el.style.animationDuration = (6 + Math.random() * 7) + "s";
+    el.style.fontSize = (9 + Math.random() * 8) + "px";
+    el.style.animationDuration = (7 + Math.random() * 8) + "s";
     el.style.animationDelay = (-Math.random() * 8) + "s";
     snowLayer.appendChild(el);
   }
@@ -989,7 +1116,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   document.getElementById("santaTrigger").addEventListener("click", () => {
     santaTapCount++;
     if (santaTapCount % 5 === 0) {
-      openDialog("🎅", "С Новым годом!", "Праздничный привет от Деда Мороза!");
+      openDialog("🎅", "С Новым годом!", "Праздничный привет.");
     }
   });
 
@@ -1079,6 +1206,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     if (u) {
       const firstName = u.first_name || "Игрок";
       currentUsername = u.username || "";
+      currentUserId = u.id || 0;
       const handle = currentUsername ? "@" + currentUsername : "@user";
       document.getElementById("profName").textContent = firstName;
       document.getElementById("profHandle").textContent = handle;
@@ -1093,7 +1221,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
   async function syncState() {
     try {
-      const resp = await fetch(`/api/state?username=${encodeURIComponent(currentUsername)}`);
+      const resp = await fetch(`/api/state?username=${encodeURIComponent(currentUsername)}&user_id=${currentUserId}`);
       const data = await resp.json();
       if (data.maintenance && !adminAccess) {
         document.getElementById("maintOverlay").classList.add("show");
@@ -1113,16 +1241,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
     document.getElementById("profBalance").textContent = balance;
     document.getElementById("profRefs").textContent = referralsCount;
     document.getElementById("invBadgeCount").textContent = inventory.length;
-
-    if (adminAccess) {
-      document.getElementById("withdrawStatusBox").innerHTML =
-        `<b>Условия вывода подарков:</b><br>Доступно без ограничений по рефералам и пополнениям.`;
-    } else {
-      document.getElementById("withdrawStatusBox").innerHTML =
-        `<b>Условия вывода подарков:</b><br>` +
-        `• Рефералов: <b>${referralsCount} / ${MIN_REFS_WITHDRAW}</b><br>` +
-        `• Пополнено: <b>${topupTotal} / ${MIN_TOPUP_WITHDRAW} ⭐</b>`;
-    }
 
     const chosenInv = inventory.find(x => x.uid === selectedInvUid);
     if (chosenInv) {
@@ -1155,7 +1273,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     if (activeSubTab === "inv") {
       if (!inventory.length) {
-        box.innerHTML = '<div style="grid-column:1/-1; text-align:center; font-size:12px; color:#94a3b8; padding:16px;">Инвентарь пуст.</div>';
+        box.innerHTML = '<div style="grid-column:1/-1; text-align:center; font-size:11px; color:#8b92a5; padding:16px;">Инвентарь пуст</div>';
         return;
       }
       inventory.forEach(item => {
@@ -1165,15 +1283,26 @@ HTML_PAGE = r"""<!DOCTYPE html>
           `<span class="ic">${item.emoji}</span>` +
           `<div class="nm">${item.name}</div>` +
           `<div class="pr">${item.price} ⭐</div>` +
-          `<button class="sell-mini-btn">Продать +${item.price} ⭐</button>`;
+          `<div class="item-actions">` +
+            `<button class="btn-sell-item">Продать за ${item.price} ⭐</button>` +
+            `<button class="btn-withdraw-item">Вывести</button>` +
+          `</div>`;
+
         el.onclick = () => {
           selectedInvUid = item.uid;
           renderAll();
         };
-        el.querySelector(".sell-mini-btn").onclick = (ev) => {
+
+        el.querySelector(".btn-sell-item").onclick = (ev) => {
           ev.stopPropagation();
-          sellGiftToBot(item.uid);
+          sellGiftToBotBalance(item.uid);
         };
+
+        el.querySelector(".btn-withdraw-item").onclick = (ev) => {
+          ev.stopPropagation();
+          withdrawSpecificGift(item.uid);
+        };
+
         box.appendChild(el);
       });
     } else if (activeSubTab === "target") {
@@ -1198,16 +1327,58 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }
   }
 
-  function sellGiftToBot(uid) {
+  async function sellGiftToBotBalance(uid) {
     const gift = inventory.find(x => x.uid === uid);
     if (!gift) return;
+
     inventory = inventory.filter(x => x.uid !== uid);
     if (selectedInvUid === uid) {
       selectedInvUid = inventory[0]?.uid || null;
     }
     balance += gift.price;
     renderAll();
-    openDialog("⭐", "Подарок продан боту", `Вы продали ${gift.emoji} ${gift.name} и получили +${gift.price} ⭐ на баланс.`);
+
+    try {
+      const resp = await fetch("/api/sell-gift", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: currentUserId,
+          username: currentUsername,
+          stars: gift.price
+        })
+      });
+      const data = await resp.json();
+      if (data && typeof data.balance === "number") {
+        balance = data.balance;
+        renderAll();
+      }
+    } catch (_) {}
+
+    openDialog("⭐", "Подарок продан", `На ваш баланс в боте зачислено +${gift.price} ⭐ за ${gift.emoji} ${gift.name}.`);
+  }
+
+  function withdrawSpecificGift(uid) {
+    const gift = inventory.find(x => x.uid === uid);
+    if (!gift) return;
+
+    if (!adminAccess) {
+      if (referralsCount < MIN_REFS_WITHDRAW || topupTotal < MIN_TOPUP_WITHDRAW) {
+        openDialog(
+          "🔒",
+          "Не выполнены условия вывода",
+          `Для вывода подарков требуется минимум ${MIN_REFS_WITHDRAW} реферала (${referralsCount}/${MIN_REFS_WITHDRAW}) и пополнение на ${MIN_TOPUP_WITHDRAW} ⭐ (${topupTotal}/${MIN_TOPUP_WITHDRAW} ⭐).`
+        );
+        return;
+      }
+    }
+
+    inventory = inventory.filter(x => x.uid !== uid);
+    if (selectedInvUid === uid) {
+      selectedInvUid = inventory[0]?.uid || null;
+    }
+    renderAll();
+    openDialog("🎁", "Вывод оформлен", `Подарок ${gift.emoji} ${gift.name} отправлен на вывод.`);
   }
 
   function setSubTab(tab) {
@@ -1227,7 +1398,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
   function purchaseItem(item) {
     if (balance < item.price) {
-      openDialog("⭐", "Недостаточно звёзд", `Для покупки нужно ${item.price} ⭐. Ваш баланс: ${balance} ⭐.`);
+      openDialog("⭐", "Недостаточно звёзд", `Для покупки нужно ${item.price} ⭐. Баланс: ${balance} ⭐.`);
       return;
     }
     balance -= item.price;
@@ -1242,7 +1413,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     if (busy) return;
     const chosenInv = inventory.find(x => x.uid === selectedInvUid);
     if (!isDemo && !chosenInv) {
-      openDialog("📦", "Предмет не выбран", "Сначала выберите подарок в инвентаре для апгрейда.");
+      openDialog("📦", "Предмет не выбран", "Выберите подарок в инвентаре для апгрейда.");
       return;
     }
 
@@ -1283,15 +1454,25 @@ HTML_PAGE = r"""<!DOCTYPE html>
         const wonGift = { uid: Date.now(), name: selectedTarget.name, emoji: selectedTarget.emoji, price: selectedTarget.price };
         inventory.push(wonGift);
         selectedInvUid = wonGift.uid;
-        openDialog("🎉", "Успешный апгрейд", `Вы получили ${selectedTarget.emoji} ${selectedTarget.name} (${selectedTarget.price} ⭐).`);
+        openDialog("🎉", "Успешный апгрейд", `Получен ${selectedTarget.emoji} ${selectedTarget.name} (${selectedTarget.price} ⭐) в инвентарь.`);
       } else {
-        openDialog("❄️", "Не хватило совсем чуть-чуть", "Стрелка остановилась рядом с зоной успеха. Попробуйте снова.");
+        openDialog("❄️", "Не хватило совсем чуть-чуть", "Стрелка остановилась рядом с зоной успеха.");
       }
       renderAll();
     }, 4250);
   }
 
-  function selectCase(caseKey) {
+  function triggerCaseDropAnimation() {
+    const dropWrapper = document.getElementById("caseDropWrapper");
+    const stage = document.getElementById("caseStage");
+    stage.classList.remove("unboxing");
+    dropWrapper.classList.remove("case-drop-anim");
+    void dropWrapper.offsetWidth;
+    dropWrapper.classList.add("case-drop-anim");
+  }
+
+  function selectCase(caseKey, animateDrop = false) {
+    if (busy) return;
     activeCaseId = caseKey;
     ["santa", "common", "gta"].forEach(k => {
       document.getElementById("tile-" + k).classList.toggle("selected", k === caseKey);
@@ -1311,6 +1492,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
     });
 
     fillRouletteTrack(info.drops, null);
+    if (animateDrop) {
+      triggerCaseDropAnimation();
+    }
   }
 
   function pickCheapDrop(drops) {
@@ -1351,7 +1535,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     if (busy) return;
     const info = CASES_DATA[activeCaseId];
     if (balance < info.price) {
-      openDialog("⭐", "Недостаточно звёзд", `Для открытия кейса нужно ${info.price} ⭐. Ваш баланс: ${balance} ⭐.`);
+      openDialog("⭐", "Недостаточно звёзд", `Для открытия кейса нужно ${info.price} ⭐. Баланс: ${balance} ⭐.`);
       return;
     }
 
@@ -1359,6 +1543,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
     renderAll();
     busy = true;
     document.getElementById("openCaseBtn").disabled = true;
+
+    const stage = document.getElementById("caseStage");
+    stage.classList.add("unboxing");
 
     const prize = pickCheapDrop(info.drops);
     fillRouletteTrack(info.drops, prize);
@@ -1375,37 +1562,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     setTimeout(() => {
       busy = false;
+      stage.classList.remove("unboxing");
       document.getElementById("openCaseBtn").disabled = false;
       const added = { uid: Date.now(), name: prize.name, emoji: prize.emoji, price: prize.price };
       inventory.push(added);
       selectedInvUid = added.uid;
       renderAll();
-      openDialog(prize.emoji, "Дроп из кейса", `Вы получили ${prize.name} (${prize.price} ⭐). Предмет добавлен в инвентарь.`);
+      openDialog(prize.emoji, "Дроп в инвентаре", `${prize.name} (${prize.price} ⭐) добавлен в инвентарь. Там можно продать за звёзды или вывести.`);
     }, 4650);
-  }
-
-  function withdrawSelectedGift() {
-    const chosenInv = inventory.find(x => x.uid === selectedInvUid) || inventory[0];
-    if (!chosenInv) {
-      openDialog("📦", "Инвентарь пуст", "У вас нет подарков для вывода.");
-      return;
-    }
-
-    if (!adminAccess) {
-      if (referralsCount < MIN_REFS_WITHDRAW || topupTotal < MIN_TOPUP_WITHDRAW) {
-        openDialog(
-          "🔒",
-          "Не выполнены условия вывода",
-          `Для вывода подарков нужно минимум ${MIN_REFS_WITHDRAW} реферала (сейчас: ${referralsCount}) и пополнение на ${MIN_TOPUP_WITHDRAW} ⭐ (сейчас: ${topupTotal} ⭐).`
-        );
-        return;
-      }
-    }
-
-    inventory = inventory.filter(x => x.uid !== chosenInv.uid);
-    selectedInvUid = inventory[0]?.uid || null;
-    renderAll();
-    openDialog("🎁", "Заявка на вывод создана", `Подарок ${chosenInv.emoji} ${chosenInv.name} отправлен на вывод.`);
   }
 
   async function applyPromo() {
@@ -1452,7 +1616,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
 
   function openTopupInfo() {
-    openDialog("⭐", "Баланс", `Текущий баланс: ${balance} ⭐ · Пополнено: ${topupTotal} ⭐.`);
+    openDialog("⭐", "Баланс", `Текущий баланс: ${balance} ⭐.`);
   }
 
   function switchView(viewName) {
@@ -1460,7 +1624,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
       document.getElementById("view-" + v).classList.toggle("active", v === viewName);
       document.getElementById("nav-" + v).classList.toggle("active", v === viewName);
     });
-    if (viewName === "cases") selectCase(activeCaseId);
+    if (viewName === "cases") {
+      selectCase(activeCaseId, true);
+    }
   }
 
   function openDialog(emoji, title, body) {
@@ -1488,15 +1654,24 @@ async def handle_index(request: web.Request) -> web.Response:
 
 async def handle_api_state(request: web.Request) -> web.Response:
     uname = (request.query.get("username") or "").lstrip("@").lower()
+    raw_uid = request.query.get("user_id") or ""
     user_bal = 0
     user_refs = 0
     user_topup = 0
-    for data in users_db.values():
-        if data.get("username", "").lower() == uname and uname:
-            user_bal = data["balance"]
-            user_refs = data["referrals"]
-            user_topup = data.get("topup_total", 0)
-            break
+
+    if raw_uid.isdigit() and int(raw_uid) in users_db:
+        u_obj = users_db[int(raw_uid)]
+        user_bal = u_obj["balance"]
+        user_refs = u_obj["referrals"]
+        user_topup = u_obj.get("topup_total", 0)
+    elif uname:
+        for data in users_db.values():
+            if data.get("username", "").lower() == uname:
+                user_bal = data["balance"]
+                user_refs = data["referrals"]
+                user_topup = data.get("topup_total", 0)
+                break
+
     return web.json_response({
         "maintenance": bot_state["maintenance"],
         "rig_mode": bot_state["rig_mode"],
@@ -1505,6 +1680,33 @@ async def handle_api_state(request: web.Request) -> web.Response:
         "user_referrals": user_refs,
         "user_topup": user_topup,
     })
+
+
+async def handle_api_sell_gift(request: web.Request) -> web.Response:
+    payload = await request.json()
+    stars = int(payload.get("stars") or 0)
+    if stars <= 0:
+        return web.json_response({"ok": False, "error": "Некорректная сумма"}, status=400)
+
+    raw_uid = payload.get("user_id")
+    uname = (payload.get("username") or "").lstrip("@").lower()
+
+    matched_uid = None
+    if isinstance(raw_uid, int) and raw_uid in users_db:
+        matched_uid = raw_uid
+    elif isinstance(raw_uid, str) and raw_uid.isdigit() and int(raw_uid) in users_db:
+        matched_uid = int(raw_uid)
+    elif uname:
+        for uid, data in users_db.items():
+            if data.get("username", "").lower() == uname:
+                matched_uid = uid
+                break
+
+    if matched_uid is not None:
+        users_db[matched_uid]["balance"] += stars
+        return web.json_response({"ok": True, "balance": users_db[matched_uid]["balance"]})
+
+    return web.json_response({"ok": True, "balance": stars})
 
 
 async def handle_api_promo(request: web.Request) -> web.Response:
@@ -1540,6 +1742,41 @@ def blocked_by_maintenance(username: str | None) -> bool:
     return bool(bot_state["maintenance"] and not is_admin(username))
 
 
+@dp.callback_query(F.data.startswith("sell_gift:"))
+async def cb_sell_dropped_gift(cb: CallbackQuery) -> None:
+    u = cb.from_user
+    if blocked_by_maintenance(u.username):
+        await cb.answer("🛠️ Ведутся технические работы.", show_alert=True)
+        return
+
+    gift_id = cb.data.removeprefix("sell_gift:")
+    gift = dropped_gifts_db.get(gift_id)
+    if not gift:
+        await cb.answer("Подарок не найден.", show_alert=True)
+        return
+    if gift["sold"]:
+        await cb.answer("Этот подарок уже продан.", show_alert=True)
+        return
+    if gift["owner_id"] is not None and gift["owner_id"] != u.id and not is_admin(u.username):
+        await cb.answer("Этот подарок принадлежит другому игроку.", show_alert=True)
+        return
+
+    stars = int(gift["stars"])
+    user_data = ensure_user(u.id, u.username)
+    user_data["balance"] += stars
+    gift["sold"] = True
+
+    try:
+        await cb.message.edit_text(
+            f"✅ <b>Подарок продан:</b> {gift['emoji']} <b>{gift['title']}</b>\n"
+            f"На ваш баланс зачислено: <b>+{stars} ⭐</b> (текущий баланс: <b>{user_data['balance']} ⭐</b>).",
+            parse_mode="HTML",
+        )
+    except Exception:
+        pass
+    await cb.answer(f"Зачислено +{stars} ⭐ на баланс", show_alert=True)
+
+
 @dp.message(CommandStart())
 async def cmd_start(message: Message, command: CommandObject) -> None:
     u = message.from_user
@@ -1555,42 +1792,13 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
 
     user_data = ensure_user(u.id, u.username, ref_id=ref_id)
     await message.answer(
-        f"❄️ <b>Добро пожаловать в UPGRADERGIFT!</b>\n\n"
+        f"⚡ <b>UPGRADERGIFT</b>\n\n"
         f"Ваш баланс: <b>{user_data['balance']} ⭐</b>\n"
-        f"Рефералов: <b>{user_data['referrals']} / {REQUIRED_REFERRALS_FOR_WITHDRAW}</b>\n"
-        f"Пополнено: <b>{user_data['topup_total']} / {REQUIRED_TOPUP_FOR_WITHDRAW} ⭐</b>\n\n"
+        f"Рефералов: <b>{user_data['referrals']}</b>\n\n"
         f"Нажмите кнопку ниже, чтобы открыть приложение 👇",
         parse_mode="HTML",
         reply_markup=user_start_keyboard(),
     )
-
-
-@dp.message(Command("withdraw"))
-async def cmd_withdraw(message: Message) -> None:
-    u = message.from_user
-    if blocked_by_maintenance(u.username):
-        await message.answer("🛠️ Ведутся технические работы. Доступ временно закрыт для всех, кроме администратора.")
-        return
-
-    user_data = ensure_user(u.id, u.username)
-    if is_admin(u.username):
-        await message.answer("👑 <b>Вывод доступен без ограничений.</b>", parse_mode="HTML")
-        return
-
-    refs_ok = user_data["referrals"] >= REQUIRED_REFERRALS_FOR_WITHDRAW
-    topup_ok = user_data["topup_total"] >= REQUIRED_TOPUP_FOR_WITHDRAW
-
-    if not (refs_ok and topup_ok):
-        await message.answer(
-            f"❌ <b>Вывод подарков недоступен!</b>\n\n"
-            f"Требования для вывода:\n"
-            f"• Рефералов: <b>{user_data['referrals']} / {REQUIRED_REFERRALS_FOR_WITHDRAW}</b>\n"
-            f"• Пополнено: <b>{user_data['topup_total']} / {REQUIRED_TOPUP_FOR_WITHDRAW} ⭐</b>",
-            parse_mode="HTML",
-        )
-        return
-
-    await message.answer("✅ Все условия вывода выполнены! Откройте приложение для вывода подарка.", parse_mode="HTML")
 
 
 @dp.message(Command("admin"))
@@ -1781,6 +1989,7 @@ async def main() -> None:
     app = web.Application()
     app.router.add_get("/", handle_index)
     app.router.add_get("/api/state", handle_api_state)
+    app.router.add_post("/api/sell-gift", handle_api_sell_gift)
     app.router.add_post("/api/promo", handle_api_promo)
 
     runner = web.AppRunner(app)
