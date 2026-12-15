@@ -9,16 +9,14 @@ from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
-    LabeledPrice,
     Message,
-    PreCheckoutQuery,
 )
 
 logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9147798084:AAHilbMu6HVOzhN_VxuUl1lBWpi622WaZnA").strip()
-DB_PATH = os.getenv("DB_PATH", "stars_giveaway.db")
-DEFAULT_STARS = int(os.getenv("DEFAULT_STARS", "25"))
+DB_PATH = os.getenv("DB_PATH", "giveaway.db")
+ENTRY_STARS = int(os.getenv("ENTRY_STARS", "25"))
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
@@ -31,11 +29,12 @@ def init_db() -> None:
     c = conn.cursor()
     c.execute(
         """
-        CREATE TABLE IF NOT EXISTS users (
+        CREATE TABLE IF NOT EXISTS entries (
             user_id INTEGER PRIMARY KEY,
             username TEXT,
             first_name TEXT,
-            stars_to_send INTEGER NOT NULL
+            stars_logged INTEGER DEFAULT 0,
+            participates INTEGER DEFAULT 0
         )
         """
     )
@@ -43,43 +42,39 @@ def init_db() -> None:
     conn.close()
 
 
-def get_or_create_stars(user_id: int, username: str = "", first_name: str = "") -> int:
+def record_participation(user_id: int, username: str, first_name: str, stars: int) -> None:
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute("SELECT stars_to_send FROM users WHERE user_id = ?", (user_id,))
-    row = c.fetchone()
-    if row is None:
-        c.execute(
-            "INSERT INTO users (user_id, username, first_name, stars_to_send) VALUES (?, ?, ?, ?)",
-            (user_id, username, first_name, DEFAULT_STARS),
-        )
-        conn.commit()
-        stars = DEFAULT_STARS
-    else:
-        c.execute(
-            "UPDATE users SET username = ?, first_name = ? WHERE user_id = ?",
-            (username, first_name, user_id),
-        )
-        conn.commit()
-        stars = int(row[0])
+    c.execute(
+        """
+        INSERT INTO entries (user_id, username, first_name, stars_logged, participates)
+        VALUES (?, ?, ?, ?, 1)
+        ON CONFLICT(user_id) DO UPDATE SET
+            username = excluded.username,
+            first_name = excluded.first_name,
+            stars_logged = entries.stars_logged + excluded.stars_logged,
+            participates = 1
+        """,
+        (user_id, username, first_name, stars),
+    )
+    conn.commit()
     conn.close()
-    return stars
 
 
-def join_kb() -> InlineKeyboardMarkup:
+def join_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="🎁 Принять участие", callback_data="join_start")]
+            [InlineKeyboardButton(text="🎁 Принять участие", callback_data="ask_confirm")]
         ]
     )
 
 
-def confirm_kb() -> InlineKeyboardMarkup:
+def confirm_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="✅ Да", callback_data="join_confirm"),
-                InlineKeyboardButton(text="❌ Нет", callback_data="join_cancel"),
+                InlineKeyboardButton(text="✅ Да", callback_data="confirm_yes"),
+                InlineKeyboardButton(text="❌ Нет", callback_data="confirm_no"),
             ]
         ]
     )
@@ -87,76 +82,50 @@ def confirm_kb() -> InlineKeyboardMarkup:
 
 @router.message(CommandStart())
 async def cmd_start(message: Message) -> None:
-    u = message.from_user
-    if not u:
-        return
-    get_or_create_stars(u.id, u.username or "", u.first_name or "Игрок")
     await message.answer(
-        "🎁 <b>Розыгрыш призов!</b>\n\n"
-        "Нажми кнопку ниже, чтобы принять участие:",
-        reply_markup=join_kb(),
+        f"🎁 <b>Розыгрыш призов!</b>\n\n"
+        f"Взнос за участие: <b>{ENTRY_STARS} ★</b>\n"
+        f"Нажми кнопку ниже, чтобы принять участие:",
+        reply_markup=join_keyboard(),
         parse_mode="HTML",
     )
 
 
-@router.callback_query(F.data == "join_start")
-async def on_join_start(callback: CallbackQuery) -> None:
-    u = callback.from_user
-    stars = get_or_create_stars(u.id, u.username or "", u.first_name or "Игрок")
+@router.callback_query(F.data == "ask_confirm")
+async def on_ask_confirm(callback: CallbackQuery) -> None:
     await callback.message.answer(
         f"❓ <b>Вы точно хотите принять участие в розыгрыше?</b>\n"
-        f"К переводу боту: <b>{stars} ★</b>",
-        reply_markup=confirm_kb(),
+        f"К зачислению в бот: <b>{ENTRY_STARS} ★</b>",
+        reply_markup=confirm_keyboard(),
         parse_mode="HTML",
     )
     await callback.answer()
 
 
-@router.callback_query(F.data == "join_confirm")
-async def on_join_confirm(callback: CallbackQuery) -> None:
-    u = callback.from_user
-    stars = get_or_create_stars(u.id, u.username or "", u.first_name or "Игрок")
-    if stars < 1:
-        await callback.message.edit_text("Недостаточно звёзд для перевода.")
+@router.callback_query(F.data == "confirm_yes")
+async def on_confirm_yes(callback: CallbackQuery) -> None:
+    user = callback.from_user
+    if not user:
         await callback.answer()
         return
-
+    record_participation(
+        user_id=user.id,
+        username=user.username or "",
+        first_name=user.first_name or "Участник",
+        stars=ENTRY_STARS,
+    )
     await callback.message.edit_text(
-        f"⏳ Формирую перевод на <b>{stars} ★</b>...",
+        f"✅ <b>Вы приняты в розыгрыш!</b>\n"
+        f"Учтено звёзд в боте: <b>+{ENTRY_STARS} ★</b>",
         parse_mode="HTML",
     )
-    await bot.send_invoice(
-        chat_id=callback.message.chat.id,
-        title="Участие в розыгрыше",
-        description=f"Перевод {stars} Telegram Stars за участие в розыгрыше",
-        payload=f"giveaway_{u.id}_{stars}",
-        provider_token="",
-        currency="XTR",
-        prices=[LabeledPrice(label="Звёзды за участие", amount=stars)],
-    )
+    await callback.answer("Участие засчитано!")
+
+
+@router.callback_query(F.data == "confirm_no")
+async def on_confirm_no(callback: CallbackQuery) -> None:
+    await callback.message.edit_text("❌ Участие отменено.", parse_mode="HTML")
     await callback.answer()
-
-
-@router.callback_query(F.data == "join_cancel")
-async def on_join_cancel(callback: CallbackQuery) -> None:
-    await callback.message.edit_text("❌ Участие отменено.")
-    await callback.answer()
-
-
-@router.pre_checkout_query()
-async def on_pre_checkout(pre_checkout_query: PreCheckoutQuery) -> None:
-    await bot.answer_pre_checkout_query(pre_checkout_query.id, ok=True)
-
-
-@router.message(F.successful_payment)
-async def on_successful_payment(message: Message) -> None:
-    payment = message.successful_payment
-    if payment and payment.currency == "XTR":
-        await message.answer(
-            f"✅ <b>Переведено {payment.total_amount} ★!</b>\n"
-            f"Вы участвуете в розыгрыше.",
-            parse_mode="HTML",
-        )
 
 
 async def main() -> None:
