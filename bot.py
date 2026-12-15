@@ -16,26 +16,24 @@ TOKEN = os.getenv("BOT_TOKEN")
 WEBAPP_URL = os.getenv("RENDER_EXTERNAL_URL", "https://nftgiftupgrader.onrender.com")
 ADMIN_USERNAME = "huylop"
 
+REQUIRED_REFERRALS_FOR_WITHDRAW = 4
+REQUIRED_TOPUP_FOR_WITHDRAW = 43
+
 if not TOKEN:
     raise RuntimeError("Не найдена переменная окружения BOT_TOKEN")
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher()
 
-# Состояние бота и экономики на сервере
 bot_state = {
-    "bank": 0,                 # Баланс самого бота (казны)
-    "rig_mode": "neutral",     # "neutral" | "plus" | "minus"
-    "maintenance": False,      # Режим техработ
+    "bank": 0,
+    "rig_mode": "neutral",
+    "maintenance": False,
 }
 
-# Пользователи: {user_id: {"username": str, "balance": int, "referrals": int, "referred_by": int | None, "inventory": list[dict]}}
+# {user_id: {"username": str, "balance": int, "topup_total": int, "referrals": int, "referred_by": int | None, "inventory": list[dict]}}
 users_db: dict[int, dict] = {}
-
-# Промокоды: {code: {"reward": int, "left": int, "used_by": set[int]}}
 promocodes_db: dict[str, dict] = {}
-
-# Ожидание текстового ввода от админа: {admin_id: "give_balance" | "create_promo" | "add_bank"}
 admin_awaiting: dict[int, str] = {}
 
 
@@ -50,6 +48,7 @@ def ensure_user(user_id: int, username: str | None = None, ref_id: int | None = 
         users_db[user_id] = {
             "username": clean_name,
             "balance": 0,
+            "topup_total": 0,
             "referrals": 0,
             "referred_by": valid_ref,
             "inventory": [],
@@ -143,16 +142,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>UPGRADERGIFT — Премиум платформа</title>
+<title>UPGRADERGIFT</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
-    --bg-dark: #070911;
     --bg-grad: radial-gradient(circle at 50% -10%, #1d294d 0%, #0b0f1d 45%, #070911 100%);
     --surface: rgba(17, 22, 38, 0.88);
-    --surface-hover: rgba(26, 34, 58, 0.96);
     --border: rgba(255, 255, 255, 0.08);
-    --border-accent: rgba(124, 92, 255, 0.48);
     --accent: #7c5cff;
     --accent-2: #38bdf8;
     --gold: #fbbf24;
@@ -213,9 +209,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     padding: 24px;
   }
 
-  .maint-overlay.show {
-    display: flex;
-  }
+  .maint-overlay.show { display: flex; }
 
   .container {
     position: relative;
@@ -236,13 +230,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     margin-bottom: 12px;
   }
 
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-weight: 900;
-    font-size: 13px;
-  }
+  .brand { display: flex; align-items: center; gap: 7px; font-weight: 900; font-size: 13px; }
 
   .brand-icon {
     width: 26px;
@@ -255,31 +243,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
     font-size: 14px;
   }
 
-  .santa-trigger {
-    font-size: 18px;
-    cursor: pointer;
-    transition: transform 0.25s ease;
-  }
+  .santa-trigger { font-size: 18px; cursor: pointer; transition: transform 0.25s ease; }
+  .santa-trigger:active { transform: scale(1.35) rotate(-12deg); }
 
-  .santa-trigger:active {
-    transform: scale(1.35) rotate(-12deg);
-  }
-
-  .admin-tag {
-    font-size: 9px;
-    font-weight: 800;
-    padding: 2px 6px;
-    border-radius: 6px;
-    background: var(--gold-soft);
-    color: var(--gold);
-    border: 1px solid rgba(251, 191, 36, 0.4);
-  }
-
-  .header-right {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-  }
+  .header-right { display: flex; align-items: center; gap: 7px; }
 
   .pill-btn {
     background: rgba(255, 255, 255, 0.05);
@@ -317,14 +284,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
     cursor: pointer;
   }
 
-  .view {
-    display: none;
-    animation: fadeIn 0.22s ease;
-  }
-
-  .view.active {
-    display: block;
-  }
+  .view { display: none; animation: fadeIn 0.22s ease; }
+  .view.active { display: block; }
 
   @keyframes fadeIn {
     from { opacity: 0; transform: translateY(5px); }
@@ -527,6 +488,19 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .card-item .nm { font-size: 10px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card-item .pr { font-size: 11px; font-weight: 800; color: var(--gold); margin-top: 3px; }
 
+  .sell-mini-btn {
+    margin-top: 6px;
+    width: 100%;
+    padding: 4px 6px;
+    border-radius: 8px;
+    border: 1px solid rgba(251, 191, 36, 0.4);
+    background: rgba(251, 191, 36, 0.14);
+    color: var(--gold);
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
   .progress-panel {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -539,18 +513,54 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .progress-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
   .progress-note { font-size: 11px; color: var(--muted); }
 
+  /* 3 кейса в ряд как на скринах */
+  .cases-row-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .case-tile {
+    background: linear-gradient(170deg, rgba(35, 62, 118, 0.45) 0%, rgba(14, 19, 34, 0.92) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    padding: 10px 6px;
+    text-align: center;
+    cursor: pointer;
+    transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .case-tile.selected {
+    border-color: #3b82f6;
+    box-shadow: 0 0 18px rgba(59, 130, 246, 0.35);
+    transform: translateY(-2px);
+  }
+
+  .case-tile-ico { font-size: 34px; margin-bottom: 4px; }
+  .case-tile-title { font-size: 10px; font-weight: 900; letter-spacing: 0.2px; }
+  .case-tile-price {
+    display: inline-block;
+    margin-top: 6px;
+    background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 900;
+    padding: 4px 10px;
+    border-radius: 9px;
+  }
+
   .case-stage {
-    background: linear-gradient(165deg, rgba(30, 58, 110, 0.55) 0%, rgba(14, 19, 34, 0.95) 100%);
-    border: 1px solid rgba(96, 165, 250, 0.25);
+    background: linear-gradient(165deg, rgba(30, 58, 110, 0.42) 0%, rgba(14, 19, 34, 0.92) 100%);
+    border: 1px solid rgba(96, 165, 250, 0.22);
     border-radius: 20px;
     padding: 14px;
     margin-bottom: 12px;
     text-align: center;
   }
 
-  .case-hero-ico { font-size: 50px; }
-  .case-heading { font-size: 18px; font-weight: 900; margin: 6px 0 4px; }
-  .case-sub { font-size: 11px; color: #bfdbfe; margin-bottom: 10px; }
+  .case-hero-ico { font-size: 46px; }
+  .case-heading { font-size: 17px; font-weight: 900; margin: 4px 0 6px; }
 
   .strip-viewport {
     position: relative;
@@ -559,7 +569,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     border-radius: 15px;
     background: rgba(7, 10, 19, 0.92);
     border: 1px solid rgba(255, 255, 255, 0.1);
-    margin: 10px 0 12px;
+    margin: 8px 0 12px;
   }
 
   .strip-center-marker {
@@ -655,6 +665,17 @@ HTML_PAGE = r"""<!DOCTYPE html>
     cursor: pointer;
   }
 
+  .withdraw-box {
+    margin-top: 10px;
+    background: rgba(124, 92, 255, 0.08);
+    border: 1px solid rgba(124, 92, 255, 0.25);
+    border-radius: 13px;
+    padding: 10px;
+    font-size: 11px;
+    color: #cbd5e1;
+    line-height: 1.45;
+  }
+
   .input-row { display: flex; gap: 8px; margin-top: 8px; }
 
   .text-input {
@@ -666,10 +687,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
     color: #fff;
     font-size: 13px;
     outline: none;
-    margin-bottom: 8px;
   }
 
-  .input-row .text-input { margin-bottom: 0; flex: 1; }
+  .input-row .text-input { flex: 1; }
 
   .gold-btn {
     background: linear-gradient(135deg, #fbbf24, #d97706);
@@ -748,7 +768,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div class="brand">
       <div class="brand-icon">⚡</div>
       <span>UPGRADERGIFT</span>
-      <span class="admin-tag" id="adminTag" style="display:none;">ADMIN</span>
       <span class="santa-trigger" id="santaTrigger" title="С Новым годом!">🎅</span>
     </div>
     <div class="header-right">
@@ -827,22 +846,33 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- КЕЙСЫ -->
+  <!-- КЕЙСЫ: 3 КЕЙСА В РЯД НА ФОНЕ -->
   <div id="view-cases" class="view">
     <div style="text-align:center; font-size:11px; color:#93c5fd; font-weight:800; letter-spacing:0.6px; margin-bottom:8px;">
-      ❄️ НОВОГОДНЯЯ КОЛЛЕКЦИЯ КЕЙСОВ ❄️
+      ❄️ НОВОГОДНИЕ КЕЙСЫ ❄️
     </div>
 
-    <div class="tabs-switch">
-      <div class="tab-pill active" id="caseTab-santa" onclick="selectCase('santa')">🎅 САНТА (99⭐)</div>
-      <div class="tab-pill" id="caseTab-common" onclick="selectCase('common')">🎩 ОБЫЧНЫЙ (89⭐)</div>
-      <div class="tab-pill" id="caseTab-gta" onclick="selectCase('gta')">🕶️ GTA (199⭐)</div>
+    <div class="cases-row-3">
+      <div class="case-tile selected" id="tile-santa" onclick="selectCase('santa')">
+        <div class="case-tile-ico">🎅</div>
+        <div class="case-tile-title">САНТА</div>
+        <div class="case-tile-price">99 ⭐</div>
+      </div>
+      <div class="case-tile" id="tile-common" onclick="selectCase('common')">
+        <div class="case-tile-ico">🎩</div>
+        <div class="case-tile-title">ОБЫЧНЫЙ</div>
+        <div class="case-tile-price">89 ⭐</div>
+      </div>
+      <div class="case-tile" id="tile-gta" onclick="selectCase('gta')">
+        <div class="case-tile-ico">🕶️</div>
+        <div class="case-tile-title">GTA</div>
+        <div class="case-tile-price">199 ⭐</div>
+      </div>
     </div>
 
     <div class="case-stage">
       <div class="case-hero-ico" id="caseHeroIco">🎅</div>
       <div class="case-heading" id="caseHeading">КЕЙС «САНТА»</div>
-      <div class="case-sub">Плавная рулетка и редкие подарки в списке</div>
 
       <div class="strip-viewport">
         <div class="strip-center-marker"></div>
@@ -881,12 +911,18 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </div>
       </div>
 
+      <div class="withdraw-box" id="withdrawStatusBox">
+        <b>Условия вывода подарков:</b><br>
+        • Рефералов: <b>0 / 4</b><br>
+        • Пополнено: <b>0 / 43 ⭐</b>
+      </div>
+
+      <button class="primary-btn" style="margin-top:10px; margin-bottom:0;" onclick="withdrawSelectedGift()">
+        🎁 Вывести выбранный подарок
+      </button>
+
       <div style="font-size:11px; color:var(--muted); margin-top:12px; font-weight:700;">Ваша реферальная ссылка (нажмите, чтобы скопировать):</div>
       <div class="ref-box" id="refLinkBox" onclick="copyRefLink()">https://t.me/NFTGIFTUPGRADERGAME_bot?start=ref_0</div>
-
-      <div style="font-size:11px; color:var(--muted); text-align:center; margin-top:10px; background:rgba(255,255,255,0.03); padding:7px; border-radius:10px;">
-        Вывод подарков без условий по рефералам и пополнению
-      </div>
     </div>
 
     <div class="panel-card">
@@ -911,33 +947,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button class="primary-btn" style="margin-bottom:0;" onclick="spinDailyWheel()">Крутить рулетку</button>
     </div>
   </div>
-
-  <!-- АДМИН-ПАНЕЛЬ ДЛЯ @huylop -->
-  <div id="view-admin" class="view">
-    <div class="panel-card">
-      <div style="font-size:16px; font-weight:900; margin-bottom:6px;">👑 Админ-панель (@huylop)</div>
-      <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">
-        Баланс бота: <b style="color:var(--gold);" id="admBankVal">0 ⭐</b> · Подкрут: <b id="admRigVal">ОБЫЧНЫЙ (0)</b>
-      </div>
-
-      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:12px;">
-        <button class="preset-btn" onclick="setRigUI('plus')">Подкрут +</button>
-        <button class="preset-btn" onclick="setRigUI('minus')">Подкрут -</button>
-        <button class="preset-btn" onclick="setRigUI('neutral')">Сброс</button>
-      </div>
-
-      <button class="primary-btn" onclick="adminGrantStars(1000)">Выдать себе +1000 ⭐</button>
-      <button class="ghost-btn" onclick="adminGrantGift('🏆', 'MINI OSCAR', 4384)">Выдать себе 🏆 MINI OSCAR (4384 ⭐)</button>
-      <button class="ghost-btn" onclick="adminGrantGift('🎅', 'SANTA HAT', 629)">Выдать себе 🎅 SANTA HAT (629 ⭐)</button>
-    </div>
-  </div>
 </div>
 
 <div class="bottom-bar">
   <div class="nav-btn active" id="nav-upgrader" onclick="switchView('upgrader')"><span>⚡</span>Апгрейд</div>
   <div class="nav-btn" id="nav-cases" onclick="switchView('cases')"><span>🎄</span>Кейсы</div>
   <div class="nav-btn" id="nav-profile" onclick="switchView('profile')"><span>👤</span>Профиль</div>
-  <div class="nav-btn" id="nav-admin" style="display:none;" onclick="switchView('admin')"><span>👑</span>Админ</div>
 </div>
 
 <div class="modal-backdrop" id="modalBackdrop" onclick="closeDialog()">
@@ -951,6 +966,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
 <script>
   const ADMIN_HANDLE = "huylop";
+  const MIN_REFS_WITHDRAW = 4;
+  const MIN_TOPUP_WITHDRAW = 43;
+
   let adminAccess = false;
   let currentRig = "neutral";
   let currentUsername = "";
@@ -1044,6 +1062,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   };
 
   let balance = 0;
+  let topupTotal = 0;
   let referralsCount = 0;
   let inventory = [];
   let selectedInvUid = null;
@@ -1072,16 +1091,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }
   }
 
-  const queryParams = new URLSearchParams(window.location.search);
-  if (queryParams.get("admin") === ADMIN_HANDLE) {
-    adminAccess = true;
-  }
-
-  if (adminAccess) {
-    document.getElementById("adminTag").style.display = "inline-block";
-    document.getElementById("nav-admin").style.display = "block";
-  }
-
   async function syncState() {
     try {
       const resp = await fetch(`/api/state?username=${encodeURIComponent(currentUsername)}`);
@@ -1094,8 +1103,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       currentRig = data.rig_mode || "neutral";
       if (typeof data.user_balance === "number") balance = data.user_balance;
       if (typeof data.user_referrals === "number") referralsCount = data.user_referrals;
-      document.getElementById("admBankVal").textContent = (data.bank ?? 0) + " ⭐";
-      document.getElementById("admRigVal").textContent = currentRig.toUpperCase();
+      if (typeof data.user_topup === "number") topupTotal = data.user_topup;
       renderAll();
     } catch (_) {}
   }
@@ -1105,6 +1113,16 @@ HTML_PAGE = r"""<!DOCTYPE html>
     document.getElementById("profBalance").textContent = balance;
     document.getElementById("profRefs").textContent = referralsCount;
     document.getElementById("invBadgeCount").textContent = inventory.length;
+
+    if (adminAccess) {
+      document.getElementById("withdrawStatusBox").innerHTML =
+        `<b>Условия вывода подарков:</b><br>Доступно без ограничений по рефералам и пополнениям.`;
+    } else {
+      document.getElementById("withdrawStatusBox").innerHTML =
+        `<b>Условия вывода подарков:</b><br>` +
+        `• Рефералов: <b>${referralsCount} / ${MIN_REFS_WITHDRAW}</b><br>` +
+        `• Пополнено: <b>${topupTotal} / ${MIN_TOPUP_WITHDRAW} ⭐</b>`;
+    }
 
     const chosenInv = inventory.find(x => x.uid === selectedInvUid);
     if (chosenInv) {
@@ -1143,8 +1161,19 @@ HTML_PAGE = r"""<!DOCTYPE html>
       inventory.forEach(item => {
         const el = document.createElement("div");
         el.className = "card-item" + (item.uid === selectedInvUid ? " active" : "");
-        el.innerHTML = `<span class="ic">${item.emoji}</span><div class="nm">${item.name}</div><div class="pr">${item.price} ⭐</div>`;
-        el.onclick = () => { selectedInvUid = item.uid; renderAll(); };
+        el.innerHTML =
+          `<span class="ic">${item.emoji}</span>` +
+          `<div class="nm">${item.name}</div>` +
+          `<div class="pr">${item.price} ⭐</div>` +
+          `<button class="sell-mini-btn">Продать +${item.price} ⭐</button>`;
+        el.onclick = () => {
+          selectedInvUid = item.uid;
+          renderAll();
+        };
+        el.querySelector(".sell-mini-btn").onclick = (ev) => {
+          ev.stopPropagation();
+          sellGiftToBot(item.uid);
+        };
         box.appendChild(el);
       });
     } else if (activeSubTab === "target") {
@@ -1152,7 +1181,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
         const el = document.createElement("div");
         el.className = "card-item" + (item.id === selectedTarget.id ? " active" : "");
         el.innerHTML = `<span class="ic">${item.emoji}</span><div class="nm">${item.name}</div><div class="pr">${item.price} ⭐</div>`;
-        el.onclick = () => { selectedTarget = item; renderAll(); };
+        el.onclick = () => {
+          selectedTarget = item;
+          renderAll();
+        };
         box.appendChild(el);
       });
     } else {
@@ -1164,6 +1196,18 @@ HTML_PAGE = r"""<!DOCTYPE html>
         box.appendChild(el);
       });
     }
+  }
+
+  function sellGiftToBot(uid) {
+    const gift = inventory.find(x => x.uid === uid);
+    if (!gift) return;
+    inventory = inventory.filter(x => x.uid !== uid);
+    if (selectedInvUid === uid) {
+      selectedInvUid = inventory[0]?.uid || null;
+    }
+    balance += gift.price;
+    renderAll();
+    openDialog("⭐", "Подарок продан боту", `Вы продали ${gift.emoji} ${gift.name} и получили +${gift.price} ⭐ на баланс.`);
   }
 
   function setSubTab(tab) {
@@ -1250,7 +1294,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   function selectCase(caseKey) {
     activeCaseId = caseKey;
     ["santa", "common", "gta"].forEach(k => {
-      document.getElementById("caseTab-" + k).classList.toggle("active", k === caseKey);
+      document.getElementById("tile-" + k).classList.toggle("selected", k === caseKey);
     });
     const info = CASES_DATA[caseKey];
     document.getElementById("caseHeroIco").textContent = info.icon;
@@ -1340,6 +1384,30 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }, 4650);
   }
 
+  function withdrawSelectedGift() {
+    const chosenInv = inventory.find(x => x.uid === selectedInvUid) || inventory[0];
+    if (!chosenInv) {
+      openDialog("📦", "Инвентарь пуст", "У вас нет подарков для вывода.");
+      return;
+    }
+
+    if (!adminAccess) {
+      if (referralsCount < MIN_REFS_WITHDRAW || topupTotal < MIN_TOPUP_WITHDRAW) {
+        openDialog(
+          "🔒",
+          "Не выполнены условия вывода",
+          `Для вывода подарков нужно минимум ${MIN_REFS_WITHDRAW} реферала (сейчас: ${referralsCount}) и пополнение на ${MIN_TOPUP_WITHDRAW} ⭐ (сейчас: ${topupTotal} ⭐).`
+        );
+        return;
+      }
+    }
+
+    inventory = inventory.filter(x => x.uid !== chosenInv.uid);
+    selectedInvUid = inventory[0]?.uid || null;
+    renderAll();
+    openDialog("🎁", "Заявка на вывод создана", `Подарок ${chosenInv.emoji} ${chosenInv.name} отправлен на вывод.`);
+  }
+
   async function applyPromo() {
     const rawCode = document.getElementById("promoField").value.trim().toUpperCase();
     if (!rawCode) {
@@ -1384,41 +1452,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
 
   function openTopupInfo() {
-    openDialog("⭐", "Баланс", `Текущий баланс: ${balance} ⭐.`);
-  }
-
-  async function setRigUI(mode) {
-    currentRig = mode;
-    document.getElementById("admRigVal").textContent = mode.toUpperCase();
-    try {
-      await fetch("/api/admin/rig", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: currentUsername || ADMIN_HANDLE, mode })
-      });
-    } catch (_) {}
-    openDialog("👑", "Режим подкрута", `Установлен режим: ${mode.toUpperCase()}`);
-  }
-
-  function adminGrantStars(amount) {
-    balance += amount;
-    renderAll();
-    openDialog("👑", "Баланс пополнен", `Добавлено +${amount} ⭐.`);
-  }
-
-  function adminGrantGift(emoji, name, price) {
-    const obj = { uid: Date.now(), name, emoji, price };
-    inventory.push(obj);
-    selectedInvUid = obj.uid;
-    renderAll();
-    openDialog("👑", "Предмет выдан", `${emoji} ${name} (${price} ⭐) добавлен в инвентарь.`);
+    openDialog("⭐", "Баланс", `Текущий баланс: ${balance} ⭐ · Пополнено: ${topupTotal} ⭐.`);
   }
 
   function switchView(viewName) {
-    ["upgrader", "cases", "profile", "admin"].forEach(v => {
+    ["upgrader", "cases", "profile"].forEach(v => {
       document.getElementById("view-" + v).classList.toggle("active", v === viewName);
-      const nav = document.getElementById("nav-" + v);
-      if (nav) nav.classList.toggle("active", v === viewName);
+      document.getElementById("nav-" + v).classList.toggle("active", v === viewName);
     });
     if (viewName === "cases") selectCase(activeCaseId);
   }
@@ -1450,10 +1490,12 @@ async def handle_api_state(request: web.Request) -> web.Response:
     uname = (request.query.get("username") or "").lstrip("@").lower()
     user_bal = 0
     user_refs = 0
+    user_topup = 0
     for data in users_db.values():
         if data.get("username", "").lower() == uname and uname:
             user_bal = data["balance"]
             user_refs = data["referrals"]
+            user_topup = data.get("topup_total", 0)
             break
     return web.json_response({
         "maintenance": bot_state["maintenance"],
@@ -1461,17 +1503,8 @@ async def handle_api_state(request: web.Request) -> web.Response:
         "bank": bot_state["bank"],
         "user_balance": user_bal,
         "user_referrals": user_refs,
+        "user_topup": user_topup,
     })
-
-
-async def handle_api_rig(request: web.Request) -> web.Response:
-    payload = await request.json()
-    if not is_admin(payload.get("username")):
-        return web.json_response({"ok": False, "error": "Нет прав"}, status=403)
-    mode = payload.get("mode")
-    if mode in ("plus", "minus", "neutral"):
-        bot_state["rig_mode"] = mode
-    return web.json_response({"ok": True, "rig_mode": bot_state["rig_mode"]})
 
 
 async def handle_api_promo(request: web.Request) -> web.Response:
@@ -1524,11 +1557,40 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
     await message.answer(
         f"❄️ <b>Добро пожаловать в UPGRADERGIFT!</b>\n\n"
         f"Ваш баланс: <b>{user_data['balance']} ⭐</b>\n"
-        f"Рефералов: <b>{user_data['referrals']}</b>\n\n"
+        f"Рефералов: <b>{user_data['referrals']} / {REQUIRED_REFERRALS_FOR_WITHDRAW}</b>\n"
+        f"Пополнено: <b>{user_data['topup_total']} / {REQUIRED_TOPUP_FOR_WITHDRAW} ⭐</b>\n\n"
         f"Нажмите кнопку ниже, чтобы открыть приложение 👇",
         parse_mode="HTML",
         reply_markup=user_start_keyboard(),
     )
+
+
+@dp.message(Command("withdraw"))
+async def cmd_withdraw(message: Message) -> None:
+    u = message.from_user
+    if blocked_by_maintenance(u.username):
+        await message.answer("🛠️ Ведутся технические работы. Доступ временно закрыт для всех, кроме администратора.")
+        return
+
+    user_data = ensure_user(u.id, u.username)
+    if is_admin(u.username):
+        await message.answer("👑 <b>Вывод доступен без ограничений.</b>", parse_mode="HTML")
+        return
+
+    refs_ok = user_data["referrals"] >= REQUIRED_REFERRALS_FOR_WITHDRAW
+    topup_ok = user_data["topup_total"] >= REQUIRED_TOPUP_FOR_WITHDRAW
+
+    if not (refs_ok and topup_ok):
+        await message.answer(
+            f"❌ <b>Вывод подарков недоступен!</b>\n\n"
+            f"Требования для вывода:\n"
+            f"• Рефералов: <b>{user_data['referrals']} / {REQUIRED_REFERRALS_FOR_WITHDRAW}</b>\n"
+            f"• Пополнено: <b>{user_data['topup_total']} / {REQUIRED_TOPUP_FOR_WITHDRAW} ⭐</b>",
+            parse_mode="HTML",
+        )
+        return
+
+    await message.answer("✅ Все условия вывода выполнены! Откройте приложение для вывода подарка.", parse_mode="HTML")
 
 
 @dp.message(Command("admin"))
@@ -1568,7 +1630,7 @@ async def cb_admin_actions(cb: CallbackQuery) -> None:
         admin_awaiting[u.id] = "give_balance"
         await cb.message.answer(
             "💸 Введите одним сообщением: <code>@username сумма</code> или <code>ID сумма</code>\n"
-            "Средства спишутся с баланса бота.",
+            "Средства спишутся с баланса бота и засчитаются в пополнение игрока.",
             parse_mode="HTML",
         )
         await cb.answer()
@@ -1663,9 +1725,11 @@ async def handle_messages(message: Message) -> None:
         target_uid, target_data = found
         bot_state["bank"] -= amount
         target_data["balance"] += amount
+        target_data["topup_total"] = target_data.get("topup_total", 0) + amount
         admin_awaiting.pop(u.id, None)
         await message.answer(
             f"✅ Выдано <b>{amount} ⭐</b> игроку <code>{target_uid}</code>.\n"
+            f"Пополнено у игрока: <b>{target_data['topup_total']} ⭐</b>.\n"
             f"🏦 Остаток на балансе бота: <b>{bot_state['bank']} ⭐</b>.",
             parse_mode="HTML",
             reply_markup=admin_panel_keyboard(),
@@ -1717,7 +1781,6 @@ async def main() -> None:
     app = web.Application()
     app.router.add_get("/", handle_index)
     app.router.add_get("/api/state", handle_api_state)
-    app.router.add_post("/api/admin/rig", handle_api_rig)
     app.router.add_post("/api/promo", handle_api_promo)
 
     runner = web.AppRunner(app)
