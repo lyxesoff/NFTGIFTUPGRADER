@@ -1,1105 +1,1179 @@
-import asyncio
-import json
-import logging
-import os
-import random
-import sqlite3
-import time
-from pathlib import Path
-
-from aiohttp import web
-from aiogram import Bot, Dispatcher, F
-from aiogram.filters import Command, CommandStart
-from aiogram.types import (
-    CallbackQuery,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    LabeledPrice,
-    Message,
-    PreCheckoutQuery,
-    WebAppInfo,
-)
-
-logging.basicConfig(level=logging.INFO)
-
-BOT_TOKEN = os.getenv("BOT_TOKEN", "9147798084:AAHilbMu6HVOzhN_VxuUl1lBWpi622WaZnA").strip()
-ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "huylop").lstrip("@").lower()
-ADMIN_ID_ENV = os.getenv("ADMIN_ID", "").strip()
-WEBAPP_URL = os.getenv("WEBAPP_URL", "https://nftgiftupgrader.onrender.com").rstrip("/")
-MIN_DEPOSIT = int(os.getenv("MIN_DEPOSIT", "100"))
-PORT = int(os.getenv("PORT", "10000"))
-
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = Path("/data") if Path("/data").exists() else Path(".")
-DB_PATH = DATA_DIR / "bot_data.sqlite3"
-WEBAPP_DIR = BASE_DIR / "webapp"
-WEBAPP_HTML_PATH = WEBAPP_DIR / "index.html"
-WEBAPP_ASSETS_DIR = WEBAPP_DIR / "assets"
-
-if not BOT_TOKEN:
-    raise RuntimeError("Не задан BOT_TOKEN")
-
-PROMO_CODES: dict[str, int] = {
-    "VIP100": 100,
-    "LUXURY777": 777,
-    "START50": 50,
-}
-
-# Каталог NFT (без АЛМАЗ в NFT-кейсе; самый дешёвый — VICE CREAM = 417)
-NFT_CATALOG: dict[str, dict] = {
-    "vice_cream": {"id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦"},
-    "mirage_lamp": {"id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮"},
-    "easter_egg": {"id": "easter_egg", "name": "EASTER EGG", "value": 529, "rarity": "Rare", "emoji": "🥚"},
-    "bday_candle": {"id": "bday_candle", "name": "B-DAY CANDLE", "value": 555, "rarity": "Rare", "emoji": "🕯️"},
-    "xmas_stocking": {"id": "xmas_stocking", "name": "XMAS STOCKING", "value": 559, "rarity": "Rare", "emoji": "🧦"},
-    "party_sparkler": {"id": "party_sparkler", "name": "PARTY SPARKLER", "value": 608, "rarity": "Rare", "emoji": "🪄"},
-    "fine_pen": {"id": "fine_pen", "name": "FINE PEN", "value": 784, "rarity": "Epic", "emoji": "✒️"},
-    "eternal_candle": {"id": "eternal_candle", "name": "ETERNAL CANDLE", "value": 837, "rarity": "Epic", "emoji": "🕯️"},
-    "liberty_figure": {"id": "liberty_figure", "name": "LIBERTY FIGURE", "value": 873, "rarity": "Epic", "emoji": "🗽"},
-    "myth_mask": {"id": "myth_mask", "name": "MYTH MASK", "value": 1105, "rarity": "Epic", "emoji": "🎭"},
-    "cookie_heart": {"id": "cookie_heart", "name": "COOKIE HEART", "value": 1186, "rarity": "Epic", "emoji": "🩵"},
-    "jingle_bells": {"id": "jingle_bells", "name": "JINGLE BELLS", "value": 1313, "rarity": "Epic", "emoji": "🔔"},
-    "spy_agaric": {"id": "spy_agaric", "name": "SPY AGARIC", "value": 1408, "rarity": "Epic", "emoji": "🍄"},
-    "snow_mittens": {"id": "snow_mittens", "name": "SNOW MITTENS", "value": 1463, "rarity": "Epic", "emoji": "🧤"},
-    "evil_eye": {"id": "evil_eye", "name": "EVIL EYE", "value": 1634, "rarity": "Legendary", "emoji": "🧿"},
-    "top_hat": {"id": "top_hat", "name": "TOP HAT", "value": 1635, "rarity": "Legendary", "emoji": "🎩"},
-    "sleigh_bell": {"id": "sleigh_bell", "name": "SLEIGH BELL", "value": 1895, "rarity": "Legendary", "emoji": "🛎️"},
-    "star_notepad": {"id": "star_notepad", "name": "STAR NOTEPAD", "value": 1896, "rarity": "Legendary", "emoji": "📓"},
-    "santa_hat": {"id": "santa_hat", "name": "SANTA HAT", "value": 2112, "rarity": "Legendary", "emoji": "🎅"},
-    "trapped_heart": {"id": "trapped_heart", "name": "TRAPPED HEART", "value": 2168, "rarity": "Legendary", "emoji": "🕸️"},
-    "sakura_flower": {"id": "sakura_flower", "name": "SAKURA FLOWER", "value": 2384, "rarity": "Legendary", "emoji": "🌸"},
-    "love_candle": {"id": "love_candle", "name": "LOVE CANDLE", "value": 2654, "rarity": "Legendary", "emoji": "🕯️"},
-    "eternal_rose": {"id": "eternal_rose", "name": "ETERNAL ROSE", "value": 3896, "rarity": "Mythic", "emoji": "🌹"},
-    "sharp_tongue": {"id": "sharp_tongue", "name": "SHARP TONGUE", "value": 4417, "rarity": "Mythic", "emoji": "👅"},
-    "mini_oscar": {"id": "mini_oscar", "name": "MINI OSCAR", "value": 4930, "rarity": "Mythic", "emoji": "🏆"},
-    "astral_shard": {"id": "astral_shard", "name": "ASTRAL SHARD", "value": 9700, "rarity": "Mythic", "emoji": "💠"},
-    "hoarse_horse": {"id": "hoarse_horse", "name": "HOARSE HORSE", "value": 9700, "rarity": "Mythic", "emoji": "🐎"},
-    "kissed_frog": {"id": "kissed_frog", "name": "KISSED FROG", "value": 9754, "rarity": "Mythic", "emoji": "🐸"},
-    "genie_lamp": {"id": "genie_lamp", "name": "GENIE LAMP", "value": 13542, "rarity": "Mythic", "emoji": "🪔"},
-}
-
-CASES: dict[str, dict] = {
-    "nft_gold": {
-        "id": "nft_gold",
-        "title": "NFT CASE",
-        "subtitle": "Золотой кейс подарков • без алмаза",
-        "price": 300,
-        "badge": "300 ⭐",
-        "image": "/assets/casenft.jpg",
-        "force_cheapest": True,
-        "pool": list(NFT_CATALOG.keys()),
-    },
-    "random_box": {
-        "id": "random_box",
-        "title": "RANDOM CASE",
-        "subtitle": "Быстрый кейс • пока фикс 10 ⭐ на баланс",
-        "price": 100,
-        "badge": "100 ⭐",
-        "image": "/assets/caserandom.jpg",
-        "force_stars": 10,
-        "pool": [
-            {"id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "emoji": "⭐"},
-            {"id": "stars_15", "name": "15 ЗВЕЗД", "value": 15, "emoji": "✨"},
-            {"id": "stars_25", "name": "25 ЗВЕЗД", "value": 25, "emoji": "🎁"},
-            {"id": "stars_50", "name": "50 ЗВЕЗД", "value": 50, "emoji": "🚀"},
-            {"id": "stars_100", "name": "100 ЗВЕЗД", "value": 100, "emoji": "💎"},
-        ],
-    },
-}
-
-WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600
-
-
-def init_db():
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS users (
-            user_id INTEGER PRIMARY KEY,
-            username TEXT DEFAULT '',
-            first_name TEXT DEFAULT '',
-            stars INTEGER DEFAULT 0,
-            referrer_id INTEGER DEFAULT NULL,
-            used_promos TEXT DEFAULT '[]',
-            created_at INTEGER DEFAULT 0
-        )
-        """
-    )
-    cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS inventory (
-            item_uid TEXT PRIMARY KEY,
-            user_id INTEGER NOT NULL,
-            item_id TEXT NOT NULL,
-            name TEXT NOT NULL,
-            value INTEGER NOT NULL,
-            rarity TEXT NOT NULL,
-            emoji TEXT NOT NULL,
-            status TEXT DEFAULT 'stored',
-            withdraw_started_at INTEGER DEFAULT NULL,
-            withdraw_until INTEGER DEFAULT NULL
-        )
-        """
-    )
-    cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS settings (
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL
-        )
-        """
-    )
-    cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS promos (
-            code TEXT PRIMARY KEY,
-            reward INTEGER NOT NULL,
-            max_uses INTEGER NOT NULL,
-            used_by TEXT DEFAULT '[]',
-            created_at INTEGER DEFAULT 0
-        )
-        """
-    )
-    cur.execute(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('maintenance', '0')"
-    )
-    for p_code, p_reward in PROMO_CODES.items():
-        cur.execute(
-            "INSERT OR IGNORE INTO promos (code, reward, max_uses, used_by, created_at) VALUES (?, ?, 100, '[]', ?)",
-            (p_code.upper(), int(p_reward), int(time.time())),
-        )
-    conn.commit()
-    conn.close()
-
-
-def db_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
-def sync_expired_withdrawals(user_id: int | None = None):
-    now = int(time.time())
-    conn = db_conn()
-    cur = conn.cursor()
-    if user_id is not None:
-        cur.execute(
-            "DELETE FROM inventory WHERE user_id = ? AND status = 'withdrawing' AND withdraw_until <= ?",
-            (user_id, now),
-        )
-    else:
-        cur.execute(
-            "DELETE FROM inventory WHERE status = 'withdrawing' AND withdraw_until <= ?",
-            (now,),
-        )
-    conn.commit()
-    conn.close()
-
-
-def ensure_user(user_id: int, username: str = "", first_name: str = "", ref_id: int | None = None) -> dict:
-    sync_expired_withdrawals(user_id)
-    now = int(time.time())
-    conn = db_conn()
-    cur = conn.cursor()
-    row = cur.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
-    if not row:
-        valid_ref = None
-        if ref_id and ref_id != user_id:
-            ref_exists = cur.execute("SELECT 1 FROM users WHERE user_id = ?", (ref_id,)).fetchone()
-            if ref_exists:
-                valid_ref = ref_id
-        cur.execute(
-            """
-            INSERT INTO users (user_id, username, first_name, stars, referrer_id, used_promos, created_at)
-            VALUES (?, ?, ?, 0, ?, '[]', ?)
-            """,
-            (user_id, username or "", first_name or "Player", valid_ref, now),
-        )
-        conn.commit()
-        row = cur.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
-    else:
-        new_user = username or row["username"]
-        new_name = first_name or row["first_name"]
-        if new_user != row["username"] or new_name != row["first_name"]:
-            cur.execute(
-                "UPDATE users SET username = ?, first_name = ? WHERE user_id = ?",
-                (new_user, new_name, user_id),
-            )
-            conn.commit()
-            row = cur.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
-
-    inv_rows = cur.execute(
-        "SELECT * FROM inventory WHERE user_id = ? ORDER BY rowid DESC",
-        (user_id,),
-    ).fetchall()
-    ref_count = cur.execute(
-        "SELECT COUNT(*) AS cnt FROM users WHERE referrer_id = ?",
-        (user_id,),
-    ).fetchone()["cnt"]
-    conn.close()
-
-    inventory = [
-        {
-            "uid": r["item_uid"],
-            "item_id": r["item_id"],
-            "name": r["name"],
-            "value": r["value"],
-            "rarity": r["rarity"],
-            "emoji": r["emoji"],
-            "status": r["status"],
-            "withdraw_started_at": r["withdraw_started_at"],
-            "withdraw_until": r["withdraw_until"],
-        }
-        for r in inv_rows
-    ]
-
-    return {
-        "user_id": row["user_id"],
-        "username": row["username"],
-        "first_name": row["first_name"],
-        "stars": row["stars"],
-        "referrer_id": row["referrer_id"],
-        "referrals_count": ref_count,
-        "used_promos": json.loads(row["used_promos"] or "[]"),
-        "inventory": inventory,
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Case Lounge</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #081222;
+      --bg-2: #0e1c34;
+      --card: rgba(18, 30, 52, 0.92);
+      --card-soft: rgba(255, 255, 255, 0.05);
+      --border: rgba(255, 255, 255, 0.11);
+      --blue: #2f80ed;
+      --blue-2: #1d5fd6;
+      --gold: #fbbf24;
+      --green: #22c55e;
+      --red: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
     }
 
-
-MAINTENANCE_TEXT = "упс извините в програме проходят тех роботи"
-ALLOWED_PROMO_LIMITS = (1, 5, 30, 100)
-ADMIN_PROMO_DRAFTS: dict[int, dict] = {}
-ADMIN_AWAITING_INPUT: dict[int, str] = {}
-
-
-def is_maintenance_on() -> bool:
-    conn = db_conn()
-    row = conn.execute("SELECT value FROM settings WHERE key = 'maintenance'").fetchone()
-    conn.close()
-    return bool(row and str(row["value"]) == "1")
-
-
-def set_maintenance_state(enabled: bool) -> bool:
-    conn = db_conn()
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES ('maintenance', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        ("1" if enabled else "0",),
-    )
-    conn.commit()
-    conn.close()
-    return bool(enabled)
-
-
-def give_stars_to_user(target_user_id: int, amount: int, username: str = "", first_name: str = "") -> int:
-    ensure_user(target_user_id, username=username, first_name=first_name)
-    conn = db_conn()
-    conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (int(amount), int(target_user_id)))
-    conn.commit()
-    new_bal = conn.execute("SELECT stars FROM users WHERE user_id = ?", (int(target_user_id),)).fetchone()["stars"]
-    conn.close()
-    return int(new_bal)
-
-
-def create_promo_code(code: str, reward: int, max_uses: int) -> tuple[bool, str]:
-    clean = (code or "").strip().upper()
-    if not clean or len(clean) > 32:
-        return False, "Неверный код промокода (1-32 символа)."
-    if int(reward) <= 0 or int(reward) > 10_000_000:
-        return False, "Награда должна быть больше 0."
-    if int(max_uses) not in ALLOWED_PROMO_LIMITS:
-        return False, "Лимит может быть только: 1, 5, 30 или 100."
-
-    conn = db_conn()
-    conn.execute(
-        """
-        INSERT INTO promos (code, reward, max_uses, used_by, created_at)
-        VALUES (?, ?, ?, '[]', ?)
-        ON CONFLICT(code) DO UPDATE SET
-            reward = excluded.reward,
-            max_uses = excluded.max_uses,
-            used_by = '[]',
-            created_at = excluded.created_at
-        """,
-        (clean, int(reward), int(max_uses), int(time.time())),
-    )
-    conn.commit()
-    conn.close()
-    return True, f"Промокод <code>{clean}</code> сохранён: <b>+{int(reward)} ⭐</b>, лимит: <b>{int(max_uses)}</b> чел."
-
-
-def list_promo_codes() -> list[dict]:
-    conn = db_conn()
-    rows = conn.execute("SELECT * FROM promos ORDER BY created_at DESC, code ASC").fetchall()
-    conn.close()
-    result = []
-    for r in rows:
-        used = json.loads(r["used_by"] or "[]")
-        result.append(
-            {
-                "code": r["code"],
-                "reward": int(r["reward"]),
-                "max_uses": int(r["max_uses"]),
-                "used_count": len(used),
-                "left": max(0, int(r["max_uses"]) - len(used)),
-            }
-        )
-    return result
-
-
-def redeem_promo_code(user_id: int, code: str) -> tuple[bool, str, int]:
-    clean = (code or "").strip().upper()
-    if not clean:
-        return False, "Введите промокод", 0
-
-    ensure_user(user_id)
-    conn = db_conn()
-    row = conn.execute("SELECT * FROM promos WHERE code = ?", (clean,)).fetchone()
-    if not row:
-        conn.close()
-        return False, "Неверный промокод", 0
-
-    used_by = json.loads(row["used_by"] or "[]")
-    max_uses = int(row["max_uses"])
-    reward = int(row["reward"])
-
-    if int(user_id) in used_by:
-        conn.close()
-        return False, "Вы уже активировали этот промокод", 0
-
-    if len(used_by) >= max_uses:
-        conn.close()
-        return False, "Лимит активаций промокода исчерпан", 0
-
-    used_by.append(int(user_id))
-    u_row = conn.execute("SELECT used_promos FROM users WHERE user_id = ?", (int(user_id),)).fetchone()
-    u_promos = json.loads((u_row["used_promos"] if u_row else None) or "[]")
-    if clean not in u_promos:
-        u_promos.append(clean)
-
-    conn.execute(
-        "UPDATE promos SET used_by = ? WHERE code = ?",
-        (json.dumps(used_by), clean),
-    )
-    conn.execute(
-        "UPDATE users SET stars = stars + ?, used_promos = ? WHERE user_id = ?",
-        (reward, json.dumps(u_promos), int(user_id)),
-    )
-    conn.commit()
-    conn.close()
-    return True, "Активировано", reward
-
-
-def is_admin_user(user_id: int, username: str | None) -> bool:
-    if ADMIN_ID_ENV and str(user_id) == ADMIN_ID_ENV:
-        return True
-    if username and username.lstrip("@").lower() == ADMIN_USERNAME:
-        return True
-    return False
-
-
-async def notify_admins(bot: Bot, text: str):
-    targets: set[int] = set()
-    if ADMIN_ID_ENV and ADMIN_ID_ENV.isdigit():
-        targets.add(int(ADMIN_ID_ENV))
-
-    conn = db_conn()
-    rows = conn.execute(
-        "SELECT user_id FROM users WHERE LOWER(username) = ?",
-        (ADMIN_USERNAME,),
-    ).fetchall()
-    conn.close()
-    for r in rows:
-        targets.add(int(r["user_id"]))
-
-    for admin_uid in targets:
-        try:
-            await bot.send_message(admin_uid, text, parse_mode="HTML")
-        except Exception as exc:
-            logging.warning("Не удалось отправить сообщение админу %s: %s", admin_uid, exc)
-
-
-def admin_panel_kb() -> InlineKeyboardMarkup:
-    maint = is_maintenance_on()
-    maint_btn_text = "🔴 Выключить техработы" if maint else "🟢 Включить техработы"
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="⭐ Выдать себе +100", callback_data="adm:give_self:100"),
-                InlineKeyboardButton(text="⭐ Выдать себе +1000", callback_data="adm:give_self:1000"),
-            ],
-            [
-                InlineKeyboardButton(text="🎟 Создать промокод", callback_data="adm:promo_new"),
-                InlineKeyboardButton(text="📋 Промокоды", callback_data="adm:promo_list"),
-            ],
-            [
-                InlineKeyboardButton(text=maint_btn_text, callback_data="adm:toggle_maint"),
-                InlineKeyboardButton(text="📤 Заявки (7д)", callback_data="adm:withdraws"),
-            ],
-            [
-                InlineKeyboardButton(text="📊 Статистика", callback_data="adm:stats"),
-                InlineKeyboardButton(text="🔄 Обновить", callback_data="adm:home"),
-            ],
-        ]
-    )
-
-
-def promo_limits_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="1 (кто успеет)", callback_data="adm:plim:1"),
-                InlineKeyboardButton(text="5 чел.", callback_data="adm:plim:5"),
-                InlineKeyboardButton(text="30 чел.", callback_data="adm:plim:30"),
-                InlineKeyboardButton(text="100 чел.", callback_data="adm:plim:100"),
-            ],
-            [InlineKeyboardButton(text="⬅️ Назад в админку", callback_data="adm:home")],
-        ]
-    )
-
-
-def render_admin_text() -> str:
-    sync_expired_withdrawals()
-    conn = db_conn()
-    users_cnt = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
-    stars_sum = conn.execute("SELECT COALESCE(SUM(stars), 0) AS s FROM users").fetchone()["s"]
-    hold_cnt = conn.execute("SELECT COUNT(*) AS c FROM inventory WHERE status = 'withdrawing'").fetchone()["c"]
-    conn.close()
-    maint_status = "ВКЛЮЧЕНЫ (доступ только у админа)" if is_maintenance_on() else "ВЫКЛЮЧЕНЫ"
-    promos_cnt = conn.execute("SELECT COUNT(*) AS c FROM promos").fetchone()["c"]
-    return (
-        "👑 <b>АДМИН-ПАНЕЛЬ (@huylop)</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        f"🛠 Техработы: <b>{maint_status}</b>\n"
-        f"👥 Игроков в базе: <code>{users_cnt}</code>\n"
-        f"⭐ Всего звёзд на балансах: <code>{stars_sum}</code>\n"
-        f"🎟 Промокодов в базе: <code>{promos_cnt}</code>\n"
-        f"⏳ Предметов на 7-дневном выводе: <code>{hold_cnt}</code>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "Команды: <code>/give 1000</code>, <code>/addpromo КОД 250 5</code> (лимит: 1, 5, 30, 100), <code>/tech on|off</code>"
-    )
-
-
-async def register_bot_handlers(dp: Dispatcher, bot: Bot):
-    @dp.message.outer_middleware()
-    async def maintenance_msg_mw(handler, event, data):
-        if isinstance(event, Message) and event.from_user:
-            if is_maintenance_on() and not is_admin_user(event.from_user.id, event.from_user.username):
-                await event.answer(MAINTENANCE_TEXT)
-                return
-        return await handler(event, data)
-
-    @dp.callback_query.outer_middleware()
-    async def maintenance_cb_mw(handler, event, data):
-        if isinstance(event, CallbackQuery) and event.from_user:
-            if is_maintenance_on() and not is_admin_user(event.from_user.id, event.from_user.username):
-                await event.answer(MAINTENANCE_TEXT, show_alert=True)
-                return
-        return await handler(event, data)
-
-    @dp.message(CommandStart())
-    async def cmd_start(message: Message):
-        ref_id = None
-        args = (message.text or "").split(maxsplit=1)
-        if len(args) == 2 and args[1].startswith("ref_"):
-            try:
-                ref_id = int(args[1].replace("ref_", "", 1))
-            except ValueError:
-                ref_id = None
-
-        u = ensure_user(
-            user_id=message.from_user.id,
-            username=message.from_user.username or "",
-            first_name=message.from_user.first_name or "Player",
-            ref_id=ref_id,
-        )
-
-        # Пополнение только внутри самого Mini App (кнопки оплаты в боте нет)
-        kb = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="👑 Открыть NFT Lounge",
-                        web_app=WebAppInfo(url=WEBAPP_URL),
-                    )
-                ]
-            ]
-        )
-        await message.answer(
-            "✨ <b>LUXURY NFT LOUNGE</b> ✨\n\n"
-            f"⭐ Ваш баланс: <b>{u['stars']}</b>\n"
-            f"👜 Подарков в инвентаре: <b>{len(u['inventory'])}</b>\n\n"
-            "Открывайте приложение и пополняйте баланс внутри него.",
-            reply_markup=kb,
-            parse_mode="HTML",
-        )
-
-    @dp.message(Command("admin"))
-    async def cmd_admin(message: Message):
-        if not is_admin_user(message.from_user.id, message.from_user.username):
-            await message.answer("⛔ Доступ запрещён.")
-            return
-        ensure_user(
-            message.from_user.id,
-            message.from_user.username or "huylop",
-            message.from_user.first_name or "Admin",
-        )
-        await message.answer(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
-
-    @dp.callback_query(F.data.startswith("adm:"))
-    async def cb_admin(call: CallbackQuery):
-        if not is_admin_user(call.from_user.id, call.from_user.username):
-            await call.answer("Нет прав", show_alert=True)
-            return
-
-        action = call.data.split(":", 1)[1]
-        if action in ("home", "refresh"):
-            await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
-            await call.answer()
-            return
-
-        if action == "stats":
-            await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
-            await call.answer("Статистика обновлена")
-            return
-
-        if action.startswith("give_self:"):
-            amt = int(action.split(":", 1)[1])
-            new_bal = give_stars_to_user(
-                call.from_user.id,
-                amt,
-                username=call.from_user.username or "huylop",
-                first_name=call.from_user.first_name or "Admin",
-            )
-            await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
-            await call.answer(f"Начислено +{amt} ⭐. Баланс: {new_bal} ⭐", show_alert=True)
-            return
-
-        if action == "toggle_maint":
-            new_state = set_maintenance_state(not is_maintenance_on())
-            await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
-            await call.answer("Техработы ВКЛЮЧЕНЫ" if new_state else "Техработы ВЫКЛЮЧЕНЫ", show_alert=True)
-            return
-
-        if action == "promo_new":
-            ADMIN_AWAITING_INPUT[call.from_user.id] = "promo_code"
-            ADMIN_PROMO_DRAFTS[call.from_user.id] = {}
-            await call.message.answer(
-                "🎟 <b>Создание промокода (Шаг 1/3)</b>\n"
-                "Напиши название промокода (например: <code>NEWYEAR</code>):"
-            )
-            await call.answer()
-            return
-
-        if action.startswith("plim:"):
-            lim = int(action.split(":", 1)[1])
-            draft = ADMIN_PROMO_DRAFTS.get(call.from_user.id)
-            if not draft or "code" not in draft or "reward" not in draft:
-                await call.answer("Сначала начни создание промокода", show_alert=True)
-                return
-            ok, msg = create_promo_code(draft["code"], draft["reward"], lim)
-            ADMIN_PROMO_DRAFTS.pop(call.from_user.id, None)
-            ADMIN_AWAITING_INPUT.pop(call.from_user.id, None)
-            await call.message.answer(msg if ok else f"❌ {msg}")
-            await call.answer()
-            return
-
-        if action == "promo_list":
-            items = list_promo_codes()
-            if not items:
-                await call.message.answer("Промокодов пока нет.")
-            else:
-                lines = [
-                    f"• <code>{p['code']}</code>: <b>+{p['reward']} ⭐</b> | {p['used_count']}/{p['max_uses']} (осталось {p['left']})"
-                    for p in items
-                ]
-                await call.message.answer("📋 <b>Список промокодов:</b>\n" + "\n".join(lines))
-            await call.answer()
-            return
-
-        if action == "withdraws":
-            sync_expired_withdrawals()
-            now = int(time.time())
-            conn = db_conn()
-            rows = conn.execute(
-                """
-                SELECT i.*, u.username
-                FROM inventory i
-                LEFT JOIN users u ON u.user_id = i.user_id
-                WHERE i.status = 'withdrawing'
-                ORDER BY i.withdraw_until ASC
-                LIMIT 15
-                """
-            ).fetchall()
-            conn.close()
-
-            if not rows:
-                txt = "📤 <b>АКТИВНЫЕ 7-ДНЕВНЫЕ ВЫВОДЫ</b>\n\nСейчас нет предметов на холде."
-            else:
-                lines = ["📤 <b>АКТИВНЫЕ 7-ДНЕВНЫЕ ВЫВОДЫ</b>\n"]
-                for r in rows:
-                    rem = max(0, (r["withdraw_until"] or now) - now)
-                    days = rem // 86400
-                    hours = (rem % 86400) // 3600
-                    uname = f"@{r['username']}" if r["username"] else f"ID {r['user_id']}"
-                    lines.append(
-                        f"• <b>{r['emoji']} {r['name']}</b> ({r['value']} ⭐) — {uname} (<code>{r['user_id']}</code>) | осталось: <b>{days}д {hours}ч</b>"
-                    )
-                txt = "\n".join(lines)
-
-            await call.message.edit_text(txt, reply_markup=admin_panel_kb(), parse_mode="HTML")
-            await call.answer()
-
-    @dp.message(Command("give"))
-    async def cmd_give(message: Message):
-        if not is_admin_user(message.from_user.id, message.from_user.username):
-            await message.answer("⛔ Доступ запрещён.")
-            return
-        parts = (message.text or "").split()
-        if len(parts) == 2 and parts[1].isdigit():
-            amt = int(parts[1])
-            bal = give_stars_to_user(message.from_user.id, amt, message.from_user.username or "", message.from_user.first_name or "Admin")
-            await message.answer(f"✅ Выдано себе <b>+{amt} ⭐</b>. Баланс: <b>{bal} ⭐</b>")
-        elif len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
-            target_id = int(parts[1])
-            amt = int(parts[2])
-            bal = give_stars_to_user(target_id, amt)
-            await message.answer(f"✅ Выдано игроку <code>{target_id}</code> <b>+{amt} ⭐</b>. Баланс: <b>{bal} ⭐</b>")
-        else:
-            await message.answer("Использование: <code>/give 1000</code> или <code>/give ID 1000</code>")
-
-    @dp.message(Command("addpromo"))
-    async def cmd_addpromo(message: Message):
-        if not is_admin_user(message.from_user.id, message.from_user.username):
-            await message.answer("⛔ Доступ запрещён.")
-            return
-        parts = (message.text or "").split()
-        if len(parts) != 4 or not parts[2].isdigit() or not parts[3].isdigit():
-            await message.answer("Использование: <code>/addpromo КОД НАГРАДА ЛИМИТ</code> (лимит: 1, 5, 30, 100)")
-            return
-        ok, msg = create_promo_code(parts[1], int(parts[2]), int(parts[3]))
-        await message.answer(msg if ok else f"❌ {msg}")
-
-    @dp.message(Command("tech"))
-    async def cmd_tech(message: Message):
-        if not is_admin_user(message.from_user.id, message.from_user.username):
-            await message.answer("⛔ Доступ запрещён.")
-            return
-        parts = (message.text or "").split()
-        if len(parts) == 2 and parts[1].lower() in ("on", "1", "true"):
-            set_maintenance_state(True)
-            await message.answer(f"🛠 Техработы <b>ВКЛЮЧЕНЫ</b>. Остальным бот пишет: <code>{MAINTENANCE_TEXT}</code>")
-        elif len(parts) == 2 and parts[1].lower() in ("off", "0", "false"):
-            set_maintenance_state(False)
-            await message.answer("✅ Техработы <b>ВЫКЛЮЧЕНЫ</b>.")
-        else:
-            await message.answer("Использование: <code>/tech on</code> или <code>/tech off</code>")
-
-    @dp.message(F.text & ~F.text.startswith("/"))
-    async def admin_wizard_text(message: Message):
-        step = ADMIN_AWAITING_INPUT.get(message.from_user.id)
-        if not step or not is_admin_user(message.from_user.id, message.from_user.username):
-            return
-        txt = (message.text or "").strip()
-        if step == "promo_code":
-            ADMIN_PROMO_DRAFTS[message.from_user.id] = {"code": txt.upper()}
-            ADMIN_AWAITING_INPUT[message.from_user.id] = "promo_reward"
-            await message.answer(
-                f"Код: <code>{txt.upper()}</code>\n"
-                "<b>Шаг 2/3:</b> Сколько ⭐ даёт промокод? (напиши число, например <code>250</code>)"
-            )
-        elif step == "promo_reward":
-            if not txt.isdigit() or int(txt) <= 0:
-                await message.answer("❌ Введи положительное число звёзд.")
-                return
-            ADMIN_PROMO_DRAFTS[message.from_user.id]["reward"] = int(txt)
-            ADMIN_AWAITING_INPUT[message.from_user.id] = "promo_limit"
-            await message.answer(
-                f"Награда: <b>+{int(txt)} ⭐</b>\n"
-                "<b>Шаг 3/3:</b> Выбери, сколько человек могут активировать промокод:",
-                reply_markup=promo_limits_kb(),
-            )
-
-    @dp.pre_checkout_query()
-    async def on_pre_checkout(pre_checkout_query: PreCheckoutQuery):
-        payload = pre_checkout_query.invoice_payload or ""
-        if payload.startswith("stars_deposit:"):
-            try:
-                amount = int(payload.split(":", 1)[1])
-                if amount >= MIN_DEPOSIT:
-                    await pre_checkout_query.answer(ok=True)
-                    return
-            except ValueError:
-                pass
-        await pre_checkout_query.answer(
-            ok=False,
-            error_message=f"Минимальное пополнение — {MIN_DEPOSIT} звёзд.",
-        )
-
-    @dp.message(F.successful_payment)
-    async def on_successful_payment(message: Message):
-        sp = message.successful_payment
-        amount = int(sp.total_amount)
-        uid = message.from_user.id
-        u = ensure_user(uid, message.from_user.username or "", message.from_user.first_name or "Player")
-
-        conn = db_conn()
-        conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (amount, uid))
-        ref_id = u.get("referrer_id")
-        if ref_id:
-            bonus = max(1, amount // 10)
-            conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (bonus, ref_id))
-        conn.commit()
-        conn.close()
-
-        updated = ensure_user(uid)
-        await message.answer(
-            f"✅ Оплата прошла! Зачислено <b>+{amount} ⭐</b>.\n"
-            f"Текущий баланс: <b>{updated['stars']} ⭐</b>",
-            parse_mode="HTML",
-        )
-
-
-def build_app_state(user_id: int, username: str = "", first_name: str = "") -> dict:
-    u = ensure_user(user_id, username, first_name)
-    now = int(time.time())
-    cases_payload = []
-    for c in CASES.values():
-        if c["id"] == "nft_gold":
-            drops_list = [
-                {
-                    "id": item["id"],
-                    "name": item["name"],
-                    "value": item["value"],
-                    "rarity": item["rarity"],
-                    "emoji": item["emoji"],
-                }
-                for item in NFT_CATALOG.values()
-            ]
-        else:
-            drops_list = c["pool"]
-        cases_payload.append(
-            {
-                "id": c["id"],
-                "title": c["title"],
-                "subtitle": c["subtitle"],
-                "price": c["price"],
-                "badge": c["badge"],
-                "image": c.get("image", ""),
-                "drops": drops_list,
-            }
-        )
-
-    inv_payload = []
-    for it in u["inventory"]:
-        rem = max(0, (it["withdraw_until"] or now) - now) if it["status"] == "withdrawing" else 0
-        inv_payload.append({**it, "remaining_seconds": rem})
-
-    return {
-        "user": {
-            "id": u["user_id"],
-            "username": u["username"],
-            "first_name": u["first_name"],
-            "stars": u["stars"],
-            "referrals_count": u["referrals_count"],
-            "min_deposit": MIN_DEPOSIT,
-        },
-        "cases": cases_payload,
-        "inventory": inv_payload,
-        "catalog": list(NFT_CATALOG.values()),
-        "server_now": now,
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
     }
 
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 18% 0%, rgba(47, 128, 237, 0.28), transparent 44%),
+        radial-gradient(circle at 82% 8%, rgba(56, 189, 248, 0.16), transparent 45%),
+        linear-gradient(180deg, #0b182e 0%, #07101f 100%);
+      padding-bottom: 84px;
+    }
 
-async def handle_index(request: web.Request) -> web.Response:
-    if not WEBAPP_HTML_PATH.exists():
-        return web.Response(text="webapp/index.html not found", status=404)
-    return web.Response(text=WEBAPP_HTML_PATH.read_text(encoding="utf-8"), content_type="text/html")
+    .hidden { display: none !important; }
 
+    /* Top bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: rgba(8, 18, 34, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
 
-async def handle_health(request: web.Request) -> web.Response:
-    return web.json_response({"ok": True})
+    .app-title {
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+    }
 
+    .balance-box {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid var(--border);
+      padding: 5px 8px 5px 11px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 800;
+    }
 
-async def handle_api_state(request: web.Request) -> web.Response:
-    try:
-        user_id = int(request.query.get("user_id", "0"))
-    except ValueError:
-        user_id = 0
-    if is_maintenance_on() and not is_admin_user(user_id, request.query.get("username", "")):
-        return web.json_response({"error": MAINTENANCE_TEXT, "maintenance": True}, status=503)
-    try:
-    except ValueError:
-        return web.json_response({"error": "Invalid user_id"}, status=400)
-    if user_id <= 0:
-        return web.json_response({"error": "user_id required"}, status=400)
+    .top-plus {
+      width: 24px;
+      height: 24px;
+      border: none;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
 
-    username = request.query.get("username", "")
-    first_name = request.query.get("first_name", "Player")
-    return web.json_response(build_app_state(user_id, username, first_name))
+    .wrap {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 14px;
+    }
 
+    /* Maintenance screen */
+    .maint-card {
+      margin-top: 56px;
+      background: var(--card);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 20px;
+      padding: 28px 18px;
+      text-align: center;
+    }
 
-async def handle_api_create_invoice(request: web.Request) -> web.Response:
-    bot: Bot = request.app["bot"]
-    data = await request.json()
-    user_id = int(data.get("user_id", 0))
-    amount = int(data.get("amount", 0))
+    .maint-card h2 {
+      font-size: 18px;
+      margin-bottom: 8px;
+    }
 
-    if user_id <= 0 or amount < MIN_DEPOSIT:
-        return web.json_response(
-            {"error": f"Минимальная сумма пополнения — {MIN_DEPOSIT} ⭐"},
-            status=400,
-        )
+    .maint-card p {
+      color: var(--muted);
+      font-size: 14px;
+    }
 
-    ensure_user(user_id)
-    invoice_link = await bot.create_invoice_link(
-        title=f"Пополнение {amount} ⭐",
-        description=f"Пополнение баланса в приложении на {amount} звёзд",
-        payload=f"stars_deposit:{amount}",
-        provider_token="",
-        currency="XTR",
-        prices=[LabeledPrice(label=f"{amount} Stars", amount=amount)],
-    )
-    return web.json_response({"invoice_link": invoice_link})
+    /* Cases grid: 2 side-by-side cards */
+    .cases-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
 
+    .case-tile {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
 
-async def handle_api_open_case(request: web.Request) -> web.Response:
-    data = await request.json()
-    user_id = int(data.get("user_id", 0))
-    case_id = str(data.get("case_id", ""))
-    case = CASES.get(case_id)
+    .case-tile:active { transform: scale(0.97); }
+    .case-tile:hover { border-color: rgba(59, 130, 246, 0.65); }
 
-    if user_id <= 0 or not case:
-        return web.json_response({"error": "Неверный запрос"}, status=400)
+    .case-thumb {
+      width: 100%;
+      aspect-ratio: 1.15 / 1;
+      border-radius: 14px;
+      overflow: hidden;
+      background: rgba(0, 0, 0, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+      position: relative;
+    }
 
-    u = ensure_user(user_id)
-    price = case["price"]
-    if u["stars"] < price:
-        return web.json_response(
-            {"error": f"Недостаточно звёзд! Нужно {price} ⭐"},
-            status=400,
-        )
+    .case-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
 
-    conn = db_conn()
-    conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (price, user_id))
+    .case-emoji-fallback {
+      font-size: 48px;
+      line-height: 1;
+    }
 
-    if case_id == "nft_gold" and case.get("force_cheapest"):
-        cheapest = min(NFT_CATALOG.values(), key=lambda x: x["value"])
-        item_uid = f"nft_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
-        conn.execute(
-            """
-            INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'stored')
-            """,
-            (
-                item_uid,
-                user_id,
-                cheapest["id"],
-                cheapest["name"],
-                cheapest["value"],
-                cheapest["rarity"],
-                cheapest["emoji"],
-            ),
-        )
-        conn.commit()
-        conn.close()
-        won = {
-            "kind": "nft",
-            "uid": item_uid,
-            "id": cheapest["id"],
-            "name": cheapest["name"],
-            "value": cheapest["value"],
-            "rarity": cheapest["rarity"],
-            "emoji": cheapest["emoji"],
+    .case-label {
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      text-align: center;
+      margin-bottom: 9px;
+      min-height: 18px;
+    }
+
+    .case-price-pill {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 9px 10px;
+      background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 800;
+      box-shadow: 0 5px 16px rgba(29, 78, 216, 0.42);
+      cursor: pointer;
+    }
+
+    /* Inside case view */
+    .back-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .back-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .selected-case-name {
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: #e2e8f0;
+    }
+
+    .case-hero {
+      width: 148px;
+      height: 126px;
+      margin: 4px auto 12px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .case-hero img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .case-hero .hero-emoji {
+      font-size: 56px;
+    }
+
+    /* Spinner / drum */
+    .spinner-box {
+      position: relative;
+      background: rgba(7, 15, 29, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 0;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .arrow-top,
+    .arrow-bottom {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    .arrow-top {
+      top: 0;
+      border-left: 8px solid transparent;
+      border-right: 8px solid transparent;
+      border-top: 10px solid #3b82f6;
+    }
+
+    .arrow-bottom {
+      bottom: 0;
+      border-left: 8px solid transparent;
+      border-right: 8px solid transparent;
+      border-bottom: 10px solid #3b82f6;
+    }
+
+    .center-hairline {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      transform: translateX(-50%);
+      background: rgba(59, 130, 246, 0.55);
+      z-index: 11;
+      pointer-events: none;
+    }
+
+    .spinner-track {
+      display: flex;
+      gap: 10px;
+      padding-left: 10px;
+      will-change: transform;
+    }
+
+    .slot-card {
+      flex: 0 0 92px;
+      height: 104px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      text-align: center;
+    }
+
+    .slot-emoji { font-size: 32px; margin-bottom: 4px; }
+    .slot-name {
+      font-size: 10px;
+      font-weight: 800;
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .slot-val { font-size: 10px; font-weight: 800; color: var(--gold); margin-top: 2px; }
+
+    /* Multipliers x1 x2 x5 x10 */
+    .x-bar {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .x-btn {
+      padding: 6px 13px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .x-btn.active {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
+    }
+
+    .spin-cta {
+      width: 100%;
+      max-width: 340px;
+      display: block;
+      margin: 0 auto 18px;
+      padding: 13px 16px;
+      border: none;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #2563eb, #3b82f6);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      box-shadow: 0 6px 22px rgba(37, 99, 235, 0.45);
+      cursor: pointer;
+    }
+
+    .spin-cta:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    /* Inside items list */
+    .inside-heading {
+      text-align: center;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .inside-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .inside-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 6px;
+      text-align: center;
+    }
+
+    .inside-emoji { font-size: 30px; margin-bottom: 4px; }
+    .inside-name {
+      font-size: 10px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .inside-val {
+      display: inline-block;
+      margin-top: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.22);
+      color: #bfdbfe;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    /* Win banner / modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 9, 18, 0.78);
+      backdrop-filter: blur(6px);
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 360px;
+      background: #101e36;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+      text-align: center;
+    }
+
+    .win-items-preview {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin: 12px 0 14px;
+    }
+
+    .win-chip {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px;
+      min-width: 84px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 11px;
+      padding: 9px 13px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #fff;
+      background: var(--blue);
+      cursor: pointer;
+    }
+
+    .btn-ghost { background: rgba(255, 255, 255, 0.1); }
+    .btn-green { background: #16a34a; }
+    .btn-amber { background: #d97706; }
+
+    /* Profile & Upgrade tabs */
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .row-form {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .row-form input,
+    .row-form select {
+      flex: 1;
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      color: #fff;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .inv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .inv-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .inv-btns {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .inv-btns button { flex: 1; padding: 7px 6px; font-size: 11px; }
+
+    .toast {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #162847;
+      border: 1px solid rgba(59, 130, 246, 0.55);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      z-index: 95;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Bottom navigation */
+    .bottom-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 50;
+      display: flex;
+      background: rgba(8, 18, 34, 0.94);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+    }
+
+    .nav-item {
+      flex: 1;
+      border: none;
+      background: none;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+    }
+
+    .nav-item.active { color: #60a5fa; }
+    .nav-ico { font-size: 17px; line-height: 1; }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast hidden"></div>
+
+  <header class="topbar">
+    <div class="app-title">CASE LOUNGE</div>
+    <div class="balance-box">
+      <span>⭐</span>
+      <span id="balanceVal">0</span>
+      <button id="topPlusBtn" class="top-plus" title="Пополнить">+</button>
+    </div>
+  </header>
+
+  <div id="maintScreen" class="wrap hidden">
+    <div class="maint-card">
+      <h2>🛠 Техработы</h2>
+      <p id="maintMsg">упс извините в програме проходят тех роботи</p>
+    </div>
+  </div>
+
+  <main id="mainApp" class="wrap">
+    <!-- TAB 1: CASES -->
+    <section id="tabCases">
+      <div id="casesListView" class="cases-grid"></div>
+
+      <div id="caseDetailView" class="hidden">
+        <div class="back-row">
+          <button id="backToCasesBtn" class="back-btn">← К кейсам</button>
+          <div id="detailCaseTitle" class="selected-case-name"></div>
+        </div>
+
+        <div id="detailCaseHero" class="case-hero"></div>
+
+        <div class="spinner-box">
+          <div class="arrow-top"></div>
+          <div class="center-hairline"></div>
+          <div id="spinnerTrack" class="spinner-track"></div>
+          <div class="arrow-bottom"></div>
+        </div>
+
+        <div class="x-bar">
+          <button class="x-btn active" data-mult="1">x1</button>
+          <button class="x-btn" data-mult="2">x2</button>
+          <button class="x-btn" data-mult="5">x5</button>
+          <button class="x-btn" data-mult="10">x10</button>
+        </div>
+
+        <button id="openCaseBtn" class="spin-cta">ОТКРЫТЬ ЗА 0 ⭐</button>
+
+        <div class="inside-heading">Что внутри</div>
+        <div id="insideDropsGrid" class="inside-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: UPGRADE -->
+    <section id="tabUpgrade" class="hidden">
+      <div class="panel">
+        <div style="font-weight:800;font-size:15px;margin-bottom:8px;">⚡ Апгрейдер</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+          Выбери предмет из инвентаря и цель дороже текущего.
+        </div>
+        <div class="row-form">
+          <select id="upgSourceSelect"></select>
+          <select id="upgTargetSelect"></select>
+        </div>
+        <div style="margin-top:10px;font-size:13px;">
+          Шанс: <b id="upgChanceText" style="color:#60a5fa;">0%</b>
+        </div>
+        <button id="upgRunBtn" class="btn" style="width:100%;margin-top:10px;padding:11px;">
+          Запустить апгрейд
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 3: PROFILE -->
+    <section id="tabProfile" class="hidden">
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <div id="profName" style="font-size:16px;font-weight:800;">Player</div>
+            <div id="profId" style="font-size:12px;color:var(--muted);">ID: 0</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:11px;color:var(--muted);">Баланс</div>
+            <div id="profStars" style="font-size:17px;font-weight:900;color:var(--gold);">0 ⭐</div>
+          </div>
+        </div>
+
+        <div class="row-form" style="margin-top:12px;">
+          <input id="depositAmountInput" type="number" min="100" step="10" placeholder="Сумма пополнения (⭐)" />
+          <button id="depositBtn" class="btn btn-green">Пополнить</button>
+        </div>
+
+        <div class="row-form">
+          <input id="promoInput" type="text" placeholder="Ввести промокод" />
+          <button id="promoBtn" class="btn">Активировать</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div style="font-weight:800;font-size:14px;">🎒 Инвентарь</div>
+        <div id="inventoryGrid" class="inv-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- WIN MODAL -->
+  <div id="winModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div style="font-size:16px;font-weight:900;">🎉 Выбито</div>
+      <div id="winItemsPreview" class="win-items-preview"></div>
+      <button id="closeWinModalBtn" class="btn" style="width:100%;">Забрать</button>
+    </div>
+  </div>
+
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-tab="tabCases">
+      <span class="nav-ico">📦</span>
+      <span>Кейсы</span>
+    </button>
+    <button class="nav-item" data-tab="tabUpgrade">
+      <span class="nav-ico">⚡</span>
+      <span>Апгрейдер</span>
+    </button>
+    <button class="nav-item" data-tab="tabProfile">
+      <span class="nav-ico">👤</span>
+      <span>Профиль</span>
+    </button>
+  </nav>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const tgUser = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || null;
+    const urlParams = new URLSearchParams(window.location.search);
+    const USER_ID = Number((tgUser && tgUser.id) || urlParams.get("user_id") || 0);
+    const USERNAME = (tgUser && tgUser.username) || urlParams.get("username") || "";
+    const FIRST_NAME = (tgUser && tgUser.first_name) || urlParams.get("first_name") || "Player";
+
+    let state = {
+      user: { id: USER_ID, username: USERNAME, first_name: FIRST_NAME, stars: 0, min_deposit: 100 },
+      cases: [],
+      inventory: [],
+      catalog: []
+    };
+    let selectedCaseId = null;
+    let multiplier = 1;
+    let isSpinning = false;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add("hidden"), 2400);
+    }
+
+    async function apiGetState() {
+      const q = new URLSearchParams({
+        user_id: String(USER_ID || 0),
+        username: USERNAME,
+        first_name: FIRST_NAME
+      });
+      const res = await fetch(`/api/state?${q.toString()}`);
+      const data = await res.json();
+      if (res.status === 503 || data.maintenance) {
+        $("maintScreen").classList.remove("hidden");
+        $("mainApp").classList.add("hidden");
+        $("maintMsg").textContent = data.error || "упс извините в програме проходят тех роботи";
+        return;
+      }
+      $("maintScreen").classList.add("hidden");
+      $("mainApp").classList.remove("hidden");
+      if (res.ok) {
+        state = data;
+        if (!selectedCaseId && state.cases.length > 0) {
+          selectedCaseId = state.cases[0].id;
         }
-    elif case_id == "random_box" and case.get("force_stars"):
-        reward_stars = int(case["force_stars"])
-        conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (reward_stars, user_id))
-        conn.commit()
-        conn.close()
-        won = {
-            "kind": "stars",
-            "id": "stars_10",
-            "name": "10 ЗВЕЗД",
-            "value": reward_stars,
-            "stars_added": reward_stars,
-            "emoji": "⭐",
+        renderAll();
+      }
+    }
+
+    async function apiPost(url, payload) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: USER_ID, ...payload })
+      });
+      const data = await res.json();
+      if (res.status === 503 || data.maintenance) {
+        $("maintScreen").classList.remove("hidden");
+        $("mainApp").classList.add("hidden");
+        throw new Error(data.error || "упс извините в програме проходят тех роботи");
+      }
+      if (!res.ok) {
+        throw new Error(data.error || "Ошибка запроса");
+      }
+      return data;
+    }
+
+    function renderTopBalance() {
+      const stars = Number((state.user && state.user.stars) || 0);
+      $("balanceVal").textContent = stars.toLocaleString("ru-RU");
+      $("profStars").textContent = `${stars.toLocaleString("ru-RU")} ⭐`;
+      $("profName").textContent = (state.user && state.user.first_name) || FIRST_NAME || "Player";
+      $("profId").textContent = `ID: ${USER_ID || 0}`;
+      const minDep = Number((state.user && state.user.min_deposit) || 100);
+      if (!$("depositAmountInput").value) {
+        $("depositAmountInput").value = String(minDep);
+      }
+    }
+
+    function renderCasesGrid() {
+      const grid = $("casesListView");
+      grid.innerHTML = "";
+      (state.cases || []).forEach((c, idx) => {
+        const card = document.createElement("div");
+        card.className = "case-tile";
+        card.onclick = () => openCaseDetail(c.id);
+
+        const thumb = document.createElement("div");
+        thumb.className = "case-thumb";
+
+        const fallbackEmoji = idx === 0 ? "🎁" : "🎲";
+        const defaultAsset = idx === 0 ? "/assets/casenft.png" : "/assets/caserandom.png";
+        const imgSrc = c.image || defaultAsset;
+        if (imgSrc) {
+          const img = document.createElement("img");
+          img.src = imgSrc;
+          img.alt = c.title || "Case";
+          img.onerror = () => {
+            img.remove();
+            const fb = document.createElement("div");
+            fb.className = "case-emoji-fallback";
+            fb.textContent = fallbackEmoji;
+            thumb.appendChild(fb);
+          };
+          thumb.appendChild(img);
+        } else {
+          const fb = document.createElement("div");
+          fb.className = "case-emoji-fallback";
+          fb.textContent = fallbackEmoji;
+          thumb.appendChild(fb);
         }
-    else:
-        conn.rollback()
-        conn.close()
-        return web.json_response({"error": "Кейс не настроен"}, status=400)
 
-    return web.json_response({"won": won, "state": build_app_state(user_id)})
+        const label = document.createElement("div");
+        label.className = "case-label";
+        label.textContent = c.title || `CASE ${idx + 1}`;
 
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "case-price-pill";
+        btn.textContent = `${Number(c.price || 0)} ⭐`;
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          openCaseDetail(c.id);
+        };
 
-async def handle_api_sell(request: web.Request) -> web.Response:
-    data = await request.json()
-    user_id = int(data.get("user_id", 0))
-    item_uid = str(data.get("item_uid", ""))
-    u = ensure_user(user_id)
+        card.appendChild(thumb);
+        card.appendChild(label);
+        card.appendChild(btn);
+        grid.appendChild(card);
+      });
+    }
 
-    target = next((x for x in u["inventory"] if x["uid"] == item_uid), None)
-    if not target:
-        return web.json_response({"error": "Предмет не найден"}, status=404)
-    if target["status"] == "withdrawing":
-        return web.json_response({"error": "Предмет на 7-дневном выводе — продать нельзя!"}, status=400)
+    function getSelectedCase() {
+      return (state.cases || []).find((c) => c.id === selectedCaseId) || (state.cases && state.cases[0]) || null;
+    }
 
-    sell_stars = max(1, int(target["value"] * 0.8))
-    conn = db_conn()
-    conn.execute("DELETE FROM inventory WHERE item_uid = ? AND user_id = ?", (item_uid, user_id))
-    conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (sell_stars, user_id))
-    conn.commit()
-    conn.close()
-    return web.json_response({"sold_stars": sell_stars, "state": build_app_state(user_id)})
+    function renderInsideDrops(c) {
+      const wrap = $("insideDropsGrid");
+      wrap.innerHTML = "";
+      if (!c || !Array.isArray(c.drops)) return;
+      c.drops.forEach((item) => {
+        const el = document.createElement("div");
+        el.className = "inside-item";
+        el.innerHTML = `
+          <div class="inside-emoji">${item.emoji || "🎁"}</div>
+          <div class="inside-name">${item.name || "ITEM"}</div>
+          <div class="inside-val">${Number(item.value || 0)} ⭐</div>
+        `;
+        wrap.appendChild(el);
+      });
+    }
 
+    function buildSpinnerTape(c, winners = []) {
+      const track = $("spinnerTrack");
+      track.style.transition = "none";
+      track.style.transform = "translateX(0px)";
+      track.innerHTML = "";
 
-async def handle_api_upgrade(request: web.Request) -> web.Response:
-    data = await request.json()
-    user_id = int(data.get("user_id", 0))
-    source_uid = str(data.get("source_uid", ""))
-    target_id = str(data.get("target_id", ""))
+      const pool = (c && Array.isArray(c.drops) && c.drops.length > 0)
+        ? c.drops
+        : [{ name: "ITEM", value: 10, emoji: "🎁" }];
 
-    u = ensure_user(user_id)
-    src = next((x for x in u["inventory"] if x["uid"] == source_uid), None)
-    tgt = NFT_CATALOG.get(target_id)
+      const totalSlots = 36;
+      const winIndex = 28;
+      const primaryWinner = winners[0] || null;
 
-    if not src or not tgt:
-        return web.json_response({"error": "Неверный предмет или цель"}, status=400)
-    if src["status"] == "withdrawing":
-        return web.json_response({"error": "Предмет на 7-дневном выводе — апгрейд заблокирован!"}, status=400)
-    if tgt["value"] <= src["value"]:
-        return web.json_response({"error": "Цель должна быть дороже текущего NFT"}, status=400)
+      for (let i = 0; i < totalSlots; i++) {
+        const src = (i === winIndex && primaryWinner)
+          ? primaryWinner
+          : pool[Math.floor(Math.random() * pool.length)];
 
-    chance = round(max(5.0, min(85.0, (src["value"] / tgt["value"]) * 95.0)), 1)
-    success = random.uniform(0.0, 100.0) <= chance
+        const slot = document.createElement("div");
+        slot.className = "slot-card";
+        slot.innerHTML = `
+          <div class="slot-emoji">${src.emoji || "🎁"}</div>
+          <div class="slot-name">${src.name || "ITEM"}</div>
+          <div class="slot-val">${Number(src.value || 0)} ⭐</div>
+        `;
+        track.appendChild(slot);
+      }
 
-    conn = db_conn()
-    conn.execute("DELETE FROM inventory WHERE item_uid = ? AND user_id = ?", (source_uid, user_id))
-    if success:
-        new_item_uid = f"nft_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
-        conn.execute(
-            """
-            INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'stored')
-            """,
-            (new_item_uid, user_id, tgt["id"], tgt["name"], tgt["value"], tgt["rarity"], tgt["emoji"]),
-        )
-    conn.commit()
-    conn.close()
+      return winIndex;
+    }
 
-    return web.json_response(
-        {
-            "success": success,
-            "chance": chance,
-            "target": tgt,
-            "state": build_app_state(user_id),
+    function openCaseDetail(caseId) {
+      selectedCaseId = caseId;
+      const c = getSelectedCase();
+      if (!c) return;
+
+      $("casesListView").classList.add("hidden");
+      $("caseDetailView").classList.remove("hidden");
+      $("detailCaseTitle").textContent = c.title || "CASE";
+
+      const hero = $("detailCaseHero");
+      hero.innerHTML = "";
+      if (c.image) {
+        const img = document.createElement("img");
+        img.src = c.image;
+        img.alt = c.title || "Case";
+        img.onerror = () => {
+          img.remove();
+          hero.innerHTML = `<div class="hero-emoji">🎁</div>`;
+        };
+        hero.appendChild(img);
+      } else {
+        hero.innerHTML = `<div class="hero-emoji">🎁</div>`;
+      }
+
+      updateOpenButtonText();
+      renderInsideDrops(c);
+      buildSpinnerTape(c);
+    }
+
+    function updateOpenButtonText() {
+      const c = getSelectedCase();
+      if (!c) return;
+      const totalCost = Number(c.price || 0) * multiplier;
+      $("openCaseBtn").textContent = `ОТКРЫТЬ ЗА ${totalCost} ⭐`;
+    }
+
+    async function spinCase() {
+      if (isSpinning) return;
+      const c = getSelectedCase();
+      if (!c) return;
+      if (!USER_ID) {
+        showToast("Открой через Telegram");
+        return;
+      }
+
+      const totalCost = Number(c.price || 0) * multiplier;
+      if (Number(state.user.stars || 0) < totalCost) {
+        showToast("Недостаточно ⭐");
+        return;
+      }
+
+      isSpinning = true;
+      $("openCaseBtn").disabled = true;
+
+      try {
+        const wonList = [];
+        for (let i = 0; i < multiplier; i++) {
+          const data = await apiPost("/api/open_case", { case_id: c.id });
+          if (data.won) wonList.push(data.won);
+          if (data.state) state = data.state;
         }
-    )
 
+        const winIndex = buildSpinnerTape(c, wonList);
+        const slotStep = 102;
+        const boxWidth = $("spinnerTrack").parentElement.clientWidth || 320;
+        const targetOffset = Math.max(0, (winIndex * slotStep) - (boxWidth / 2) + 46);
 
-async def handle_api_withdraw(request: web.Request) -> web.Response:
-    bot: Bot = request.app["bot"]
-    data = await request.json()
-    user_id = int(data.get("user_id", 0))
-    item_uid = str(data.get("item_uid", ""))
+        requestAnimationFrame(() => {
+          const track = $("spinnerTrack");
+          track.style.transition = "transform 2.4s cubic-bezier(0.12, 0.84, 0.22, 1)";
+          track.style.transform = `translateX(-${targetOffset}px)`;
+        });
 
-    u = ensure_user(user_id)
-    target = next((x for x in u["inventory"] if x["uid"] == item_uid), None)
-    if not target:
-        return web.json_response({"error": "Предмет не найден"}, status=404)
-    if target["status"] == "withdrawing":
-        return web.json_response({"error": "Уже поставлено на 7-дневный вывод"}, status=400)
+        setTimeout(() => {
+          renderTopBalance();
+          renderInventory();
+          renderUpgradeControls();
+          showWinModal(wonList);
+          isSpinning = false;
+          $("openCaseBtn").disabled = false;
+        }, 2500);
+      } catch (err) {
+        showToast(err.message || "Ошибка открытия");
+        isSpinning = false;
+        $("openCaseBtn").disabled = false;
+      }
+    }
 
-    now = int(time.time())
-    until = now + WITHDRAW_HOLD_SECONDS
+    function showWinModal(wonList) {
+      const box = $("winItemsPreview");
+      box.innerHTML = "";
+      (wonList || []).forEach((item) => {
+        const chip = document.createElement("div");
+        chip.className = "win-chip";
+        chip.innerHTML = `
+          <div style="font-size:28px;">${item.emoji || "🎁"}</div>
+          <div style="font-size:11px;font-weight:800;margin-top:4px;">${item.name || "ITEM"}</div>
+          <div style="font-size:11px;font-weight:800;color:var(--gold);">${Number(item.value || 0)} ⭐</div>
+        `;
+        box.appendChild(chip);
+      });
+      $("winModal").classList.remove("hidden");
+    }
 
-    conn = db_conn()
-    conn.execute(
-        """
-        UPDATE inventory
-        SET status = 'withdrawing', withdraw_started_at = ?, withdraw_until = ?
-        WHERE item_uid = ? AND user_id = ?
-        """,
-        (now, until, item_uid, user_id),
-    )
-    conn.commit()
-    conn.close()
+    function renderInventory() {
+      const grid = $("inventoryGrid");
+      grid.innerHTML = "";
+      const items = state.inventory || [];
+      if (!items.length) {
+        grid.innerHTML = `<div style="color:var(--muted);font-size:12px;grid-column:1/-1;">Пока пусто</div>`;
+        return;
+      }
+      items.forEach((it) => {
+        const card = document.createElement("div");
+        card.className = "inv-card";
+        const isHold = it.status === "withdrawing";
+        card.innerHTML = `
+          <div style="font-size:30px;">${it.emoji || "🎁"}</div>
+          <div style="font-size:12px;font-weight:800;margin-top:4px;">${it.name}</div>
+          <div style="font-size:11px;color:var(--gold);font-weight:800;">${it.value} ⭐</div>
+          <div style="font-size:10px;color:${isHold ? "#fbbf24" : "#94a3b8"};margin-top:2px;">
+            ${isHold ? "На выводе (7д)" : "В инвентаре"}
+          </div>
+          <div class="inv-btns">
+            <button class="btn btn-amber" ${isHold ? "disabled" : ""} data-sell="${it.uid}">Продать</button>
+            <button class="btn btn-green" ${isHold ? "disabled" : ""} data-wd="${it.uid}">Вывод</button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
 
-    handle = f"@{u['username']}" if u["username"] else "Без тега"
-    await notify_admins(
-        bot,
-        "📤 <b>ЗАЯВКА НА ВЫВОД (7 ДНЕЙ)</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        f"👤 Пользователь: {handle} (<code>{user_id}</code>)\n"
-        f"🎁 Предмет: <b>{target['emoji']} {target['name']}</b> ({target['value']} ⭐)\n"
-        f"⏳ Холд до исчезновения из инвентаря: <b>7 дней</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━",
-    )
+      grid.querySelectorAll("[data-sell]").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const res = await apiPost("/api/sell", { item_uid: btn.dataset.sell });
+            state = res.state;
+            renderAll();
+            showToast(`Продано за +${res.sold_stars} ⭐`);
+          } catch (e) {
+            showToast(e.message);
+          }
+        };
+      });
 
-    return web.json_response({"withdraw_until": until, "state": build_app_state(user_id)})
+      grid.querySelectorAll("[data-wd]").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const res = await apiPost("/api/withdraw", { item_uid: btn.dataset.wd });
+            state = res.state;
+            renderAll();
+            showToast("Отправлено на вывод (7 дней)");
+          } catch (e) {
+            showToast(e.message);
+          }
+        };
+      });
+    }
 
+    function renderUpgradeControls() {
+      const srcSel = $("upgSourceSelect");
+      const tgtSel = $("upgTargetSelect");
+      const stored = (state.inventory || []).filter((x) => x.status !== "withdrawing");
+      const catalog = state.catalog || [];
 
-async def handle_api_promo(request: web.Request) -> web.Response:
-    data = await request.json()
-    user_id = int(data.get("user_id", 0))
-    code = str(data.get("code", "")).strip().upper()
-    ok, msg, bonus = redeem_promo_code(user_id, code)
-    if not ok:
-        return web.json_response({"error": msg}, status=400)
-    return web.json_response({"bonus": bonus, "state": build_app_state(user_id)})
+      srcSel.innerHTML = stored.length
+        ? stored.map((x) => `<option value="${x.uid}" data-val="${x.value}">${x.emoji} ${x.name} (${x.value} ⭐)</option>`).join("")
+        : `<option value="">Нет предметов</option>`;
 
+      tgtSel.innerHTML = catalog.length
+        ? catalog.map((x) => `<option value="${x.id}" data-val="${x.value}">${x.emoji} ${x.name} (${x.value} ⭐)</option>`).join("")
+        : `<option value="">Каталог пуст</option>`;
 
-async def main():
-    init_db()
-    bot = Bot(token=BOT_TOKEN)
-    dp = Dispatcher()
-    await register_bot_handlers(dp, bot)
+      updateUpgradeChance();
+    }
 
-    app = web.Application()
-    app["bot"] = bot
-    app.router.add_get("/", handle_index)
-    app.router.add_get("/health", handle_health)
-    async def handle_asset_file(request: web.Request) -> web.Response:
-        name = Path(request.match_info.get("filename", "")).name
-        if not name or not WEBAPP_ASSETS_DIR.exists():
-            return web.Response(status=404)
-        candidates = [WEBAPP_ASSETS_DIR / name]
-        stem = Path(name).stem
-        for ext in (".jpg", ".jpeg", ".png", ".webp"):
-            candidates.append(WEBAPP_ASSETS_DIR / f"{stem}{ext}")
-        mime_map = {
-            ".jpg": "image/jpeg",
-            ".jpeg": "image/jpeg",
-            ".png": "image/png",
-            ".webp": "image/webp",
+    function updateUpgradeChance() {
+      const srcOpt = $("upgSourceSelect").selectedOptions[0];
+      const tgtOpt = $("upgTargetSelect").selectedOptions[0];
+      if (!srcOpt || !tgtOpt || !srcOpt.value || !tgtOpt.value) {
+        $("upgChanceText").textContent = "0%";
+        return;
+      }
+      const sVal = Number(srcOpt.dataset.val || 0);
+      const tVal = Number(tgtOpt.dataset.val || 0);
+      if (tVal <= sVal || sVal <= 0) {
+        $("upgChanceText").textContent = "0%";
+        return;
+      }
+      const ch = Math.round(Math.max(5, Math.min(85, (sVal / tVal) * 95)) * 10) / 10;
+      $("upgChanceText").textContent = `${ch}%`;
+    }
+
+    function renderAll() {
+      renderTopBalance();
+      renderCasesGrid();
+      renderInventory();
+      renderUpgradeControls();
+      const c = getSelectedCase();
+      if (c) {
+        renderInsideDrops(c);
+        updateOpenButtonText();
+      }
+    }
+
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        ["tabCases", "tabUpgrade", "tabProfile"].forEach((id) => {
+          $(id).classList.toggle("hidden", id !== tab);
+        });
+      };
+    });
+
+    $("backToCasesBtn").onclick = () => {
+      $("caseDetailView").classList.add("hidden");
+      $("casesListView").classList.remove("hidden");
+    };
+
+    document.querySelectorAll(".x-btn").forEach((btn) => {
+      btn.onclick = () => {
+        if (isSpinning) return;
+        document.querySelectorAll(".x-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        multiplier = Number(btn.dataset.mult || 1);
+        updateOpenButtonText();
+      };
+    });
+
+    $("openCaseBtn").onclick = spinCase;
+    $("closeWinModalBtn").onclick = () => $("winModal").classList.add("hidden");
+
+    $("upgSourceSelect").onchange = updateUpgradeChance;
+    $("upgTargetSelect").onchange = updateUpgradeChance;
+
+    $("upgRunBtn").onclick = async () => {
+      const source_uid = $("upgSourceSelect").value;
+      const target_id = $("upgTargetSelect").value;
+      if (!source_uid || !target_id) {
+        showToast("Выбери предмет и цель");
+        return;
+      }
+      try {
+        const res = await apiPost("/api/upgrade", { source_uid, target_id });
+        state = res.state;
+        renderAll();
+        showToast(res.success ? "Успешный апгрейд!" : "Неудача...");
+      } catch (e) {
+        showToast(e.message);
+      }
+    };
+
+    async function handleDeposit() {
+      const amount = Number($("depositAmountInput").value || 0);
+      if (!USER_ID) {
+        showToast("Открой через Telegram");
+        return;
+      }
+      try {
+        const data = await apiPost("/api/create_invoice", { amount });
+        if (tg && typeof tg.openInvoice === "function" && data.invoice_link) {
+          tg.openInvoice(data.invoice_link, async (status) => {
+            if (status === "paid") {
+              await apiGetState();
+              showToast("Баланс пополнен!");
+            }
+          });
+        } else if (data.invoice_link) {
+          window.open(data.invoice_link, "_blank");
         }
-        for cand in candidates:
-            if cand.exists() and cand.is_file():
-                ctype = mime_map.get(cand.suffix.lower(), "application/octet-stream")
-                return web.Response(body=cand.read_bytes(), content_type=ctype)
-        return web.Response(status=404)
+      } catch (e) {
+        showToast(e.message);
+      }
+    }
 
-    app.router.add_get("/assets/{filename:.+}", handle_asset_file)
-    app.router.add_get("/api/state", handle_api_state)
-    app.router.add_post("/api/create_invoice", handle_api_create_invoice)
-    app.router.add_post("/api/open_case", handle_api_open_case)
-    app.router.add_post("/api/sell", handle_api_sell)
-    app.router.add_post("/api/upgrade", handle_api_upgrade)
-    app.router.add_post("/api/withdraw", handle_api_withdraw)
-    app.router.add_post("/api/promo", handle_api_promo)
+    $("depositBtn").onclick = handleDeposit;
+    $("topPlusBtn").onclick = () => {
+      document.querySelector('[data-tab="tabProfile"]').click();
+      $("depositAmountInput").focus();
+    };
 
-    runner = web.AppRunner(app)
-    await runner.setup()
-    site = web.TCPSite(runner, host="0.0.0.0", port=PORT)
-    await site.start()
+    $("promoBtn").onclick = async () => {
+      const code = $("promoInput").value.trim();
+      if (!code) return;
+      try {
+        const res = await apiPost("/api/promo", { code });
+        state = res.state;
+        $("promoInput").value = "";
+        renderAll();
+        showToast(`Промокод активирован: +${res.bonus} ⭐`);
+      } catch (e) {
+        showToast(e.message);
+      }
+    };
 
-    try:
-        await bot.delete_webhook(drop_pending_updates=False)
-        await dp.start_polling(bot)
-    finally:
-        await runner.cleanup()
-        await bot.session.close()
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
+    apiGetState();
+  </script>
+</body>
+</html>
