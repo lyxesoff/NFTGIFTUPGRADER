@@ -496,12 +496,21 @@
       font-weight: 800;
       cursor: pointer;
       margin-top: 8px;
+      transition: transform 0.12s ease, opacity 0.15s ease;
     }
+
+    .upg-wide-btn:active:not(:disabled) { transform: scale(0.98); }
+    .upg-wide-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
     .upg-wide-btn.primary {
       background: linear-gradient(90deg, #1d4ed8, #3b82f6);
       border-color: #60a5fa;
       box-shadow: 0 6px 20px var(--blue-glow);
+    }
+
+    .upg-wide-btn.share-btn {
+      background: linear-gradient(90deg, #0284c7, #2563eb);
+      border-color: #38bdf8;
     }
 
     .upg-subtabs {
@@ -608,26 +617,91 @@
       background: rgba(37, 99, 235, 0.28);
     }
 
-    .roulette-strip {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
+    /* Animated Daily Roulette */
+    .roulette-stage {
+      position: relative;
+      background: rgba(7, 15, 29, 0.94);
+      border: 1px solid var(--border-bright);
+      border-radius: 14px;
+      padding: 10px 0;
+      overflow: hidden;
       margin: 10px 0;
     }
 
-    .roulette-slot {
-      background: rgba(10, 20, 38, 0.9);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 8px 4px;
-      text-align: center;
-      font-size: 11px;
-      font-weight: 800;
+    .roulette-pointer-top,
+    .roulette-pointer-bottom {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      z-index: 8;
+      pointer-events: none;
     }
 
-    .roulette-slot.active-slot {
-      border-color: #60a5fa;
-      background: rgba(37, 99, 235, 0.28);
+    .roulette-pointer-top {
+      top: 0;
+      border-left: 7px solid transparent;
+      border-right: 7px solid transparent;
+      border-top: 8px solid #38bdf8;
+    }
+
+    .roulette-pointer-bottom {
+      bottom: 0;
+      border-left: 7px solid transparent;
+      border-right: 7px solid transparent;
+      border-bottom: 8px solid #38bdf8;
+    }
+
+    .roulette-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      transform: translateX(-50%);
+      background: rgba(56, 189, 248, 0.65);
+      z-index: 7;
+      pointer-events: none;
+    }
+
+    .roulette-track {
+      display: flex;
+      gap: 8px;
+      padding-left: 8px;
+      will-change: transform;
+    }
+
+    .roulette-tile {
+      flex: 0 0 84px;
+      height: 66px;
+      background: rgba(15, 29, 54, 0.95);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      text-align: center;
+    }
+
+    .roulette-tile.active-slot,
+    .roulette-tile.won-slot {
+      border-color: #38bdf8;
+      background: rgba(37, 99, 235, 0.34);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+    }
+
+    .roulette-tile-ico { font-size: 20px; line-height: 1.1; }
+    .roulette-tile-txt {
+      font-size: 10px;
+      font-weight: 800;
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
     }
 
     /* Win banner / modal */
@@ -889,10 +963,10 @@
     <!-- TAB 3: PROFILE -->
     <section id="tabProfile" class="hidden">
       <div class="prof-hero-card">
-        <div id="profAvatar" class="prof-avatar">T</div>
+        <div id="profAvatar" class="prof-avatar">H</div>
         <div style="min-width:0;flex:1;">
           <div id="profName" style="font-size:17px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Player</div>
-          <div id="profHandle" style="font-size:12px;color:#60a5fa;font-weight:700;">@user</div>
+          <div id="profHandle" style="font-size:12px;color:#60a5fa;font-weight:700;">@huylop</div>
           <div id="profId" style="font-size:11px;color:var(--muted);">ID: 0</div>
         </div>
       </div>
@@ -923,9 +997,10 @@
       <div class="panel">
         <div style="font-weight:800;font-size:14px;">🔗 Реферальная ссылка</div>
         <div class="row-form">
-          <input id="refLinkInput" type="text" readonly value="https://t.me/NFTGIFTUPGRADERGAME_bot" />
+          <input id="refLinkInput" type="text" readonly value="https://t.me/huylop_bot" />
           <button id="copyRefBtn" type="button" class="btn btn-ghost">Копировать</button>
         </div>
+        <button id="shareRefBtn" type="button" class="upg-wide-btn share-btn">📤 Кинуть другу с готовым текстом</button>
         <button id="checkRefBtn" type="button" class="upg-wide-btn primary">🎁 Проверить награды за друзей</button>
       </div>
 
@@ -949,13 +1024,13 @@
       <div class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:800;font-size:14px;">🎲 Ежедневная рулетка</div>
-          <div style="font-size:11px;color:#60a5fa;font-weight:800;">24 часа</div>
+          <div id="dailyCdBadge" style="font-size:11px;color:#60a5fa;font-weight:800;">Раз в 24ч • КД 24ч</div>
         </div>
-        <div class="roulette-strip">
-          <div class="roulette-slot">🤍 Сердечко</div>
-          <div class="roulette-slot">+4 ⭐ Звезды</div>
-          <div class="roulette-slot active-slot">+1 ⭐ Звезда</div>
-          <div class="roulette-slot">🤍 Сердечко</div>
+        <div class="roulette-stage">
+          <div class="roulette-pointer-top"></div>
+          <div class="roulette-line"></div>
+          <div id="rouletteTrack" class="roulette-track"></div>
+          <div class="roulette-pointer-bottom"></div>
         </div>
         <button id="dailySpinBtn" type="button" class="upg-wide-btn primary">Крутить рулетку</button>
       </div>
@@ -1001,11 +1076,31 @@
     const tgUser = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || null;
     const urlParams = new URLSearchParams(window.location.search);
     const USER_ID = Number((tgUser && tgUser.id) || urlParams.get("user_id") || 0);
-    const USERNAME = (tgUser && tgUser.username) || urlParams.get("username") || "";
-    const FIRST_NAME = (tgUser && tgUser.first_name) || urlParams.get("first_name") || "Player";
+    const USERNAME = (tgUser && tgUser.username) || urlParams.get("username") || "huylop";
+    const FIRST_NAME = (tgUser && tgUser.first_name) || urlParams.get("first_name") || "huylop";
+
+    const DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+    const ROULETTE_PRIZES = [
+      { id: "heart_1", label: "Сердечко", emoji: "🤍", stars: 0, item: { name: "Сердечко", value: 15, emoji: "🤍" } },
+      { id: "stars_4", label: "+4 ⭐ Звезды", emoji: "⭐", stars: 4, item: null },
+      { id: "stars_1", label: "+1 ⭐ Звезда", emoji: "✨", stars: 1, item: null },
+      { id: "heart_2", label: "Сердечко", emoji: "🤍", stars: 0, item: { name: "Сердечко", value: 15, emoji: "🤍" } },
+      { id: "stars_10", label: "+10 ⭐ Звезд", emoji: "🌟", stars: 10, item: null },
+      { id: "gift_cake", label: "Тортик", emoji: "🎂", stars: 0, item: { name: "Тортик", value: 50, emoji: "🎂" } },
+      { id: "stars_2", label: "+2 ⭐ Звезды", emoji: "⭐", stars: 2, item: null },
+      { id: "stars_25", label: "+25 ⭐ Джекпот", emoji: "💎", stars: 25, item: null }
+    ];
 
     let state = {
-      user: { id: USER_ID, username: USERNAME, first_name: FIRST_NAME, stars: 0, min_deposit: 100 },
+      user: {
+        id: USER_ID,
+        username: USERNAME,
+        first_name: FIRST_NAME,
+        stars: 0,
+        min_deposit: 100,
+        last_daily_spin_at: 0,
+        daily_cooldown_until: 0
+      },
       cases: [],
       inventory: [],
       catalog: []
@@ -1013,6 +1108,8 @@
     let selectedCaseId = null;
     let multiplier = 1;
     let isSpinning = false;
+    let isRouletteSpinning = false;
+    let rouletteWinIndex = 24;
 
     const $ = (id) => document.getElementById(id);
 
@@ -1021,7 +1118,218 @@
       el.textContent = msg;
       el.classList.remove("hidden");
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => el.classList.add("hidden"), 2400);
+      showToast._t = setTimeout(() => el.classList.add("hidden"), 2500);
+    }
+
+    function getCooldownStorageKey() {
+      return `case_lounge_daily_cd_${USER_ID || USERNAME || "guest"}`;
+    }
+
+    function getDailyCooldownEndMs() {
+      const serverTs = Number(
+        (state.user && (state.user.daily_cooldown_until || state.user.next_daily_spin_at)) || 0
+      );
+      if (serverTs > 0) {
+        return serverTs > 1e12 ? serverTs : serverTs * 1000;
+      }
+      const lastSpinServer = Number((state.user && state.user.last_daily_spin_at) || 0);
+      if (lastSpinServer > 0) {
+        const lastMs = lastSpinServer > 1e12 ? lastSpinServer : lastSpinServer * 1000;
+        return lastMs + DAILY_COOLDOWN_MS;
+      }
+      const localEnd = Number(localStorage.getItem(getCooldownStorageKey()) || 0);
+      return localEnd > 0 ? localEnd : 0;
+    }
+
+    function setDailyCooldownEndMs(endMs) {
+      localStorage.setItem(getCooldownStorageKey(), String(endMs));
+      if (state.user) {
+        state.user.daily_cooldown_until = endMs;
+      }
+      updateDailyCooldownUI();
+    }
+
+    function formatRemaining(ms) {
+      const totalSec = Math.max(0, Math.ceil(ms / 1000));
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function updateDailyCooldownUI() {
+      const btn = $("dailySpinBtn");
+      const badge = $("dailyCdBadge");
+      if (!btn || !badge) return;
+
+      if (isRouletteSpinning) {
+        btn.disabled = true;
+        btn.textContent = "Крутится...";
+        badge.textContent = "Вращение...";
+        return;
+      }
+
+      const endMs = getDailyCooldownEndMs();
+      const rem = endMs - Date.now();
+      if (rem > 0) {
+        const txt = formatRemaining(rem);
+        btn.disabled = true;
+        btn.textContent = `КД 24ч • ${txt}`;
+        badge.textContent = `КД: ${txt}`;
+      } else {
+        btn.disabled = false;
+        btn.textContent = "Крутить рулетку (24ч)";
+        badge.textContent = "Доступно • КД 24ч";
+      }
+    }
+
+    setInterval(updateDailyCooldownUI, 1000);
+
+    function getReferralLink() {
+      const botUsername = (state.bot_username || (state.user && state.user.bot_username) || "huylop_bot").replace(/^@/, "");
+      return USER_ID
+        ? `https://t.me/${botUsername}?start=ref_${USER_ID}`
+        : `https://t.me/${botUsername}`;
+    }
+
+    function getReferralShareMessage() {
+      const dispName = (state.user && state.user.first_name) || FIRST_NAME || USERNAME || "huylop";
+      const link = getReferralLink();
+      return `🎁 Залетай в CASE LOUNGE от ${dispName} (@${USERNAME || "huylop"})! Крути кейсы, делай апгрейды и лутай подарки ⭐
+👉 ${link}`;
+    }
+
+    function shareReferralToFriend() {
+      const link = getReferralLink();
+      const fullText = getReferralShareMessage();
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(fullText)}`;
+
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(shareUrl);
+        showToast("Открыто окно отправки другу");
+        return;
+      }
+
+      if (navigator.share) {
+        navigator.share({ title: "CASE LOUNGE", text: fullText, url: link }).catch(() => {
+          window.open(shareUrl, "_blank");
+        });
+        return;
+      }
+
+      window.open(shareUrl, "_blank");
+    }
+
+    function buildRouletteTrack(winPrizeIndex = null) {
+      const track = $("rouletteTrack");
+      if (!track) return;
+      track.style.transition = "none";
+      track.style.transform = "translateX(0px)";
+      track.innerHTML = "";
+
+      const totalSlots = 32;
+      const targetIdx = 24;
+      rouletteWinIndex = targetIdx;
+      const chosenPrize = (winPrizeIndex !== null && ROULETTE_PRIZES[winPrizeIndex])
+        ? ROULETTE_PRIZES[winPrizeIndex]
+        : ROULETTE_PRIZES[2];
+
+      for (let i = 0; i < totalSlots; i++) {
+        const prize = (i === targetIdx)
+          ? chosenPrize
+          : ROULETTE_PRIZES[i % ROULETTE_PRIZES.length];
+
+        const tile = document.createElement("div");
+        tile.className = "roulette-tile" + (i === 2 && winPrizeIndex === null ? " active-slot" : "");
+        tile.dataset.idx = String(i);
+        tile.innerHTML = `
+          <div class="roulette-tile-ico">${prize.emoji}</div>
+          <div class="roulette-tile-txt">${prize.label}</div>
+        `;
+        track.appendChild(tile);
+      }
+    }
+
+    async function spinDailyRoulette() {
+      if (isRouletteSpinning) return;
+      const endMs = getDailyCooldownEndMs();
+      if (endMs - Date.now() > 0) {
+        showToast(`Подожди еще ${formatRemaining(endMs - Date.now())}`);
+        updateDailyCooldownUI();
+        return;
+      }
+
+      isRouletteSpinning = true;
+      updateDailyCooldownUI();
+
+      let prizeIndex = Math.floor(Math.random() * ROULETTE_PRIZES.length);
+      let serverPrize = null;
+
+      if (USER_ID) {
+        try {
+          const data = await apiPost("/api/daily_spin", {});
+          if (data.state) state = data.state;
+          if (data.prize) serverPrize = data.prize;
+          if (typeof data.prize_index === "number" && ROULETTE_PRIZES[data.prize_index]) {
+            prizeIndex = data.prize_index;
+          }
+        } catch (err) {
+          // Если сервер рулетки еще не подключен — крутим локально и фиксируем 24ч КД
+          const msg = String(err.message || "");
+          if (msg.toLowerCase().includes("24") || msg.toLowerCase().includes("кд") || msg.toLowerCase().includes("cooldown")) {
+            setDailyCooldownEndMs(Date.now() + DAILY_COOLDOWN_MS);
+            isRouletteSpinning = false;
+            updateDailyCooldownUI();
+            showToast(msg);
+            return;
+          }
+        }
+      }
+
+      const prize = serverPrize || ROULETTE_PRIZES[prizeIndex];
+      buildRouletteTrack(prizeIndex);
+
+      const tileStep = 92;
+      const stageWidth = $("rouletteTrack").parentElement.clientWidth || 300;
+      const offset = Math.max(0, (rouletteWinIndex * tileStep) - (stageWidth / 2) + 42);
+
+      requestAnimationFrame(() => {
+        const track = $("rouletteTrack");
+        track.style.transition = "transform 2.5s cubic-bezier(0.14, 0.86, 0.2, 1)";
+        track.style.transform = `translateX(-${offset}px)`;
+      });
+
+      setTimeout(() => {
+        const tiles = document.querySelectorAll("#rouletteTrack .roulette-tile");
+        tiles.forEach((t, idx) => t.classList.toggle("won-slot", idx === rouletteWinIndex));
+
+        if (!serverPrize) {
+          const addStars = Number(prize.stars || 0);
+          if (addStars > 0) {
+            state.user.stars = Number(state.user.stars || 0) + addStars;
+          }
+          if (prize.item) {
+            state.inventory = state.inventory || [];
+            state.inventory.unshift({
+              uid: "daily_" + Date.now(),
+              name: prize.item.name,
+              value: prize.item.value,
+              emoji: prize.item.emoji,
+              status: "stored"
+            });
+          }
+          setDailyCooldownEndMs(Date.now() + DAILY_COOLDOWN_MS);
+        } else {
+          setDailyCooldownEndMs(getDailyCooldownEndMs() > Date.now() ? getDailyCooldownEndMs() : Date.now() + DAILY_COOLDOWN_MS);
+        }
+
+        renderTopBalance();
+        renderInventory();
+        renderUpgradeControls();
+        isRouletteSpinning = false;
+        updateDailyCooldownUI();
+        showToast(`Выпало: ${prize.label}! КД 24 часа`);
+      }, 2560);
     }
 
     async function apiGetState() {
@@ -1070,23 +1378,22 @@
     function renderTopBalance() {
       const stars = Number((state.user && state.user.stars) || 0);
       const refs = Number((state.user && state.user.referrals_count) || 0);
-      const dispName = (state.user && state.user.first_name) || FIRST_NAME || "Player";
-      const handle = (state.user && state.user.username) || USERNAME || "";
+      const dispName = (state.user && state.user.first_name) || FIRST_NAME || "huylop";
+      const handle = (state.user && state.user.username) || USERNAME || "huylop";
       $("balanceVal").textContent = stars.toLocaleString("ru-RU");
       $("profStars").textContent = `${stars.toLocaleString("ru-RU")} ⭐`;
       $("profRefs").textContent = String(refs);
       $("profName").textContent = dispName;
-      $("profHandle").textContent = handle ? `@${handle}` : "Без тега";
+      $("profHandle").textContent = handle ? `@${handle}` : "@huylop";
       $("profId").textContent = `ID: ${USER_ID || 0}`;
-      $("profAvatar").textContent = (dispName.trim()[0] || "P").toUpperCase();
-      if (USER_ID) {
-        $("refLinkInput").value = `https://t.me/NFTGIFTUPGRADERGAME_bot?start=ref_${USER_ID}`;
-      }
+      $("profAvatar").textContent = (dispName.trim()[0] || "H").toUpperCase();
+      $("refLinkInput").value = getReferralLink();
       const minDep = Number((state.user && state.user.min_deposit) || 100);
       $("profMinDepositLabel").textContent = `от ${minDep} ⭐`;
       if (!$("depositAmountInput").value) {
         $("depositAmountInput").value = String(minDep);
       }
+      updateDailyCooldownUI();
     }
 
     function renderCasesGrid() {
@@ -1426,6 +1733,7 @@
       renderCasesGrid();
       renderInventory();
       renderUpgradeControls();
+      buildRouletteTrack();
       const c = getSelectedCase();
       if (c) {
         renderInsideDrops(c);
@@ -1533,32 +1841,23 @@
     });
 
     $("copyRefBtn").onclick = async () => {
+      const textToCopy = getReferralShareMessage();
       try {
-        await navigator.clipboard.writeText($("refLinkInput").value);
-        showToast("Ссылка скопирована");
+        await navigator.clipboard.writeText(textToCopy);
+        showToast("Ссылка и текст скопированы");
       } catch (_) {
         showToast("Скопируй ссылку из поля");
       }
     };
+
+    $("shareRefBtn").onclick = shareReferralToFriend;
 
     $("checkRefBtn").onclick = async () => {
       await apiGetState();
       showToast(`Рефералов: ${Number((state.user && state.user.referrals_count) || 0)}`);
     };
 
-    $("dailySpinBtn").onclick = () => {
-      const slots = document.querySelectorAll(".roulette-slot");
-      let i = 0;
-      const timer = setInterval(() => {
-        slots.forEach((s, idx) => s.classList.toggle("active-slot", idx === i % slots.length));
-        i++;
-      }, 120);
-      setTimeout(() => {
-        clearInterval(timer);
-        slots.forEach((s, idx) => s.classList.toggle("active-slot", idx === 2));
-        showToast("Ежедневная рулетка скоро откроется");
-      }, 950);
-    };
+    $("dailySpinBtn").onclick = spinDailyRoulette;
 
     $("upgPickCaseBtn").onclick = () => {
       document.querySelector('[data-tab="tabCases"]').click();
@@ -1622,6 +1921,8 @@
       };
     });
 
+    buildRouletteTrack();
+    updateDailyCooldownUI();
     apiGetState();
   </script>
 </body>
