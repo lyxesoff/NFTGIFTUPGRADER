@@ -29,9 +29,12 @@ WEBAPP_URL = os.getenv("WEBAPP_URL", "https://nftgiftupgrader.onrender.com").rst
 MIN_DEPOSIT = int(os.getenv("MIN_DEPOSIT", "100"))
 PORT = int(os.getenv("PORT", "10000"))
 
+BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path("/data") if Path("/data").exists() else Path(".")
 DB_PATH = DATA_DIR / "bot_data.sqlite3"
-WEBAPP_HTML_PATH = Path(__file__).resolve().parent / "webapp" / "index.html"
+WEBAPP_DIR = BASE_DIR / "webapp"
+WEBAPP_HTML_PATH = WEBAPP_DIR / "index.html"
+WEBAPP_ASSETS_DIR = WEBAPP_DIR / "assets"
 
 if not BOT_TOKEN:
     raise RuntimeError("Не задан BOT_TOKEN")
@@ -42,7 +45,7 @@ PROMO_CODES: dict[str, int] = {
     "START50": 50,
 }
 
-# Каталог NFT (без АЛМАЗ в NFT-кейсі; найдешевший — VICE CREAM = 417)
+# Каталог NFT (без АЛМАЗ в NFT-кейсе; самый дешёвый — VICE CREAM = 417)
 NFT_CATALOG: dict[str, dict] = {
     "vice_cream": {"id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦"},
     "mirage_lamp": {"id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮"},
@@ -79,19 +82,21 @@ CASES: dict[str, dict] = {
     "nft_gold": {
         "id": "nft_gold",
         "title": "NFT CASE",
-        "subtitle": "Золотий кейс подарунків • без алмаза",
+        "subtitle": "Золотой кейс подарков • без алмаза",
         "price": 300,
         "badge": "300 ⭐",
-        "force_cheapest": True,  # Поки що завжди випадає найдешевший NFT (VICE CREAM)
+        "image": "/assets/nft_case.jpg",
+        "force_cheapest": True,
         "pool": list(NFT_CATALOG.keys()),
     },
     "random_box": {
         "id": "random_box",
         "title": "RANDOM CASE",
-        "subtitle": "Швидкий кейс • поки що фікс 10 ⭐ на баланс",
+        "subtitle": "Быстрый кейс • пока фикс 10 ⭐ на баланс",
         "price": 100,
         "badge": "100 ⭐",
-        "force_stars": 10,  # Поки що завжди випадає 10 зірок на баланс Mini App
+        "image": "/assets/random_case.jpg",
+        "force_stars": 10,
         "pool": [
             {"id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "emoji": "⭐"},
             {"id": "stars_15", "name": "15 ЗВЕЗД", "value": 15, "emoji": "✨"},
@@ -102,7 +107,7 @@ CASES: dict[str, dict] = {
     },
 }
 
-WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600  # 7 днів
+WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600
 
 
 def init_db():
@@ -207,21 +212,20 @@ def ensure_user(user_id: int, username: str = "", first_name: str = "", ref_id: 
     ).fetchone()["cnt"]
     conn.close()
 
-    inventory = []
-    for r in inv_rows:
-        inventory.append(
-            {
-                "uid": r["item_uid"],
-                "item_id": r["item_id"],
-                "name": r["name"],
-                "value": r["value"],
-                "rarity": r["rarity"],
-                "emoji": r["emoji"],
-                "status": r["status"],
-                "withdraw_started_at": r["withdraw_started_at"],
-                "withdraw_until": r["withdraw_until"],
-            }
-        )
+    inventory = [
+        {
+            "uid": r["item_uid"],
+            "item_id": r["item_id"],
+            "name": r["name"],
+            "value": r["value"],
+            "rarity": r["rarity"],
+            "emoji": r["emoji"],
+            "status": r["status"],
+            "withdraw_started_at": r["withdraw_started_at"],
+            "withdraw_until": r["withdraw_until"],
+        }
+        for r in inv_rows
+    ]
 
     return {
         "user_id": row["user_id"],
@@ -261,19 +265,19 @@ async def notify_admins(bot: Bot, text: str):
         try:
             await bot.send_message(admin_uid, text, parse_mode="HTML")
         except Exception as exc:
-            logging.warning("Не вдалося написати адміну %s: %s", admin_uid, exc)
+            logging.warning("Не удалось отправить сообщение админу %s: %s", admin_uid, exc)
 
 
 def admin_panel_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="📤 Заявки (7 днів)", callback_data="adm:withdraws"),
+                InlineKeyboardButton(text="📤 Заявки (7 дней)", callback_data="adm:withdraws"),
                 InlineKeyboardButton(text="📊 Статистика", callback_data="adm:stats"),
             ],
             [
-                InlineKeyboardButton(text="⭐ Видати 100 ⭐ собі", callback_data="adm:give_self_100"),
-                InlineKeyboardButton(text="🔄 Оновити", callback_data="adm:home"),
+                InlineKeyboardButton(text="⭐ Выдать 100 ⭐ себе", callback_data="adm:give_self_100"),
+                InlineKeyboardButton(text="🔄 Обновить", callback_data="adm:home"),
             ],
         ]
     )
@@ -287,13 +291,13 @@ def render_admin_text() -> str:
     hold_cnt = conn.execute("SELECT COUNT(*) AS c FROM inventory WHERE status = 'withdrawing'").fetchone()["c"]
     conn.close()
     return (
-        "👑 <b>АДМІН-ПАНЕЛЬ (@huylop)</b>\n"
+        "👑 <b>АДМИН-ПАНЕЛЬ (@huylop)</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"👥 Гравців у базі: <code>{users_cnt}</code>\n"
-        f"⭐ Сумарно зірок на балансах: <code>{stars_sum}</code>\n"
-        f"⏳ Предметів на 7-денному виводі: <code>{hold_cnt}</code>\n"
+        f"👥 Игроков в базе: <code>{users_cnt}</code>\n"
+        f"⭐ Всего звёзд на балансах: <code>{stars_sum}</code>\n"
+        f"⏳ Предметов на 7-дневном выводе: <code>{hold_cnt}</code>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "<i>Обери потрібну дію або напиши, які кнопки додати далі.</i>"
+        "<i>Выберите нужное действие или напишите, какие кнопки добавить дальше.</i>"
     )
 
 
@@ -315,28 +319,22 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
             ref_id=ref_id,
         )
 
+        # Пополнение только внутри самого Mini App (кнопки оплаты в боте нет)
         kb = InlineKeyboardMarkup(
             inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text="👑 Відкрити NFT Lounge",
+                        text="👑 Открыть NFT Lounge",
                         web_app=WebAppInfo(url=WEBAPP_URL),
                     )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text=f"💎 Поповнити від {MIN_DEPOSIT} ⭐",
-                        callback_data=f"bot_pay:{MIN_DEPOSIT}",
-                    )
-                ],
+                ]
             ]
         )
         await message.answer(
             "✨ <b>LUXURY NFT LOUNGE</b> ✨\n\n"
-            f"⭐ Твій баланс: <b>{u['stars']}</b>\n"
-            f"👜 Подарків в інвентарі: <b>{len(u['inventory'])}</b>\n"
-            f"💎 Мінімальне поповнення: <b>{MIN_DEPOSIT} ⭐</b>\n\n"
-            "Тисни кнопку нижче, щоб відкрити додаток.",
+            f"⭐ Ваш баланс: <b>{u['stars']}</b>\n"
+            f"👜 Подарков в инвентаре: <b>{len(u['inventory'])}</b>\n\n"
+            "Открывайте приложение и пополняйте баланс внутри него.",
             reply_markup=kb,
             parse_mode="HTML",
         )
@@ -344,7 +342,7 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
     @dp.message(Command("admin"))
     async def cmd_admin(message: Message):
         if not is_admin_user(message.from_user.id, message.from_user.username):
-            await message.answer("⛔ Доступ заборонено.")
+            await message.answer("⛔ Доступ запрещён.")
             return
         ensure_user(
             message.from_user.id,
@@ -356,7 +354,7 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
     @dp.callback_query(F.data.startswith("adm:"))
     async def cb_admin(call: CallbackQuery):
         if not is_admin_user(call.from_user.id, call.from_user.username):
-            await call.answer("Немає прав", show_alert=True)
+            await call.answer("Нет прав", show_alert=True)
             return
 
         action = call.data.split(":", 1)[1]
@@ -367,7 +365,7 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
 
         if action == "stats":
             await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
-            await call.answer("Статистику оновлено")
+            await call.answer("Статистика обновлена")
             return
 
         if action == "give_self_100":
@@ -377,7 +375,7 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
             conn.commit()
             conn.close()
             await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
-            await call.answer("Нараховано +100 ⭐", show_alert=True)
+            await call.answer("Начислено +100 ⭐", show_alert=True)
             return
 
         if action == "withdraws":
@@ -397,44 +395,21 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
             conn.close()
 
             if not rows:
-                txt = "📤 <b>АКТИВНІ 7-ДЕННІ ВИВОДИ</b>\n\nНаразі немає предметів на холді."
+                txt = "📤 <b>АКТИВНЫЕ 7-ДНЕВНЫЕ ВЫВОДЫ</b>\n\nСейчас нет предметов на холде."
             else:
-                lines = ["📤 <b>АКТИВНІ 7-ДЕННІ ВИВОДИ</b>\n"]
+                lines = ["📤 <b>АКТИВНЫЕ 7-ДНЕВНЫЕ ВЫВОДЫ</b>\n"]
                 for r in rows:
                     rem = max(0, (r["withdraw_until"] or now) - now)
                     days = rem // 86400
                     hours = (rem % 86400) // 3600
                     uname = f"@{r['username']}" if r["username"] else f"ID {r['user_id']}"
                     lines.append(
-                        f"• <b>{r['emoji']} {r['name']}</b> ({r['value']} ⭐) — {uname} (<code>{r['user_id']}</code>) | залишилось: <b>{days}д {hours}г</b>"
+                        f"• <b>{r['emoji']} {r['name']}</b> ({r['value']} ⭐) — {uname} (<code>{r['user_id']}</code>) | осталось: <b>{days}д {hours}ч</b>"
                     )
                 txt = "\n".join(lines)
 
             await call.message.edit_text(txt, reply_markup=admin_panel_kb(), parse_mode="HTML")
             await call.answer()
-
-    @dp.callback_query(F.data.startswith("bot_pay:"))
-    async def cb_bot_pay(call: CallbackQuery):
-        try:
-            amount = int(call.data.split(":", 1)[1])
-        except ValueError:
-            await call.answer("Помилка суми", show_alert=True)
-            return
-
-        if amount < MIN_DEPOSIT:
-            await call.answer(f"Мінімум {MIN_DEPOSIT} ⭐", show_alert=True)
-            return
-
-        await call.answer()
-        await bot.send_invoice(
-            chat_id=call.message.chat.id,
-            title=f"Поповнення {amount} ⭐",
-            description=f"Поповнення балансу в додатку на {amount} зірок",
-            payload=f"stars_deposit:{amount}",
-            provider_token="",
-            currency="XTR",
-            prices=[LabeledPrice(label=f"{amount} Stars", amount=amount)],
-        )
 
     @dp.pre_checkout_query()
     async def on_pre_checkout(pre_checkout_query: PreCheckoutQuery):
@@ -449,7 +424,7 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
                 pass
         await pre_checkout_query.answer(
             ok=False,
-            error_message=f"Мінімальне поповнення — {MIN_DEPOSIT} зірок.",
+            error_message=f"Минимальное пополнение — {MIN_DEPOSIT} звёзд.",
         )
 
     @dp.message(F.successful_payment)
@@ -470,13 +445,12 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
 
         updated = ensure_user(uid)
         await message.answer(
-            f"✅ Оплата пройшла! Зараховано <b>+{amount} ⭐</b>.\n"
-            f"Актуальний баланс: <b>{updated['stars']} ⭐</b>",
+            f"✅ Оплата прошла! Зачислено <b>+{amount} ⭐</b>.\n"
+            f"Текущий баланс: <b>{updated['stars']} ⭐</b>",
             parse_mode="HTML",
         )
 
 
-# --- HTTP API для Mini App ---
 def build_app_state(user_id: int, username: str = "", first_name: str = "") -> dict:
     u = ensure_user(user_id, username, first_name)
     now = int(time.time())
@@ -502,6 +476,7 @@ def build_app_state(user_id: int, username: str = "", first_name: str = "") -> d
                 "subtitle": c["subtitle"],
                 "price": c["price"],
                 "badge": c["badge"],
+                "image": c.get("image", ""),
                 "drops": drops_list,
             }
         )
@@ -509,12 +484,7 @@ def build_app_state(user_id: int, username: str = "", first_name: str = "") -> d
     inv_payload = []
     for it in u["inventory"]:
         rem = max(0, (it["withdraw_until"] or now) - now) if it["status"] == "withdrawing" else 0
-        inv_payload.append(
-            {
-                **it,
-                "remaining_seconds": rem,
-            }
-        )
+        inv_payload.append({**it, "remaining_seconds": rem})
 
     return {
         "user": {
@@ -563,14 +533,14 @@ async def handle_api_create_invoice(request: web.Request) -> web.Response:
 
     if user_id <= 0 or amount < MIN_DEPOSIT:
         return web.json_response(
-            {"error": f"Мінімальна сума поповнення — {MIN_DEPOSIT} ⭐"},
+            {"error": f"Минимальная сумма пополнения — {MIN_DEPOSIT} ⭐"},
             status=400,
         )
 
     ensure_user(user_id)
     invoice_link = await bot.create_invoice_link(
-        title=f"Поповнення {amount} ⭐",
-        description=f"Поповнення балансу в додатку на {amount} зірок",
+        title=f"Пополнение {amount} ⭐",
+        description=f"Пополнение баланса в приложении на {amount} звёзд",
         payload=f"stars_deposit:{amount}",
         provider_token="",
         currency="XTR",
@@ -586,13 +556,13 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
     case = CASES.get(case_id)
 
     if user_id <= 0 or not case:
-        return web.json_response({"error": "Невірний запит"}, status=400)
+        return web.json_response({"error": "Неверный запрос"}, status=400)
 
     u = ensure_user(user_id)
     price = case["price"]
     if u["stars"] < price:
         return web.json_response(
-            {"error": f"Недостатньо зірок! Потрібно {price} ⭐"},
+            {"error": f"Недостаточно звёзд! Нужно {price} ⭐"},
             status=400,
         )
 
@@ -600,7 +570,6 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
     conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (price, user_id))
 
     if case_id == "nft_gold" and case.get("force_cheapest"):
-        # Завжди найдешевший NFT з каталогу (крім алмаза)
         cheapest = min(NFT_CATALOG.values(), key=lambda x: x["value"])
         item_uid = f"nft_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
         conn.execute(
@@ -630,7 +599,6 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
             "emoji": cheapest["emoji"],
         }
     elif case_id == "random_box" and case.get("force_stars"):
-        # Поки що завжди випадає 10 зірок на баланс Mini App
         reward_stars = int(case["force_stars"])
         conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (reward_stars, user_id))
         conn.commit()
@@ -638,7 +606,7 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
         won = {
             "kind": "stars",
             "id": "stars_10",
-            "name": f"{reward_stars} ЗВЕЗД",
+            "name": "10 ЗВЕЗД",
             "value": reward_stars,
             "stars_added": reward_stars,
             "emoji": "⭐",
@@ -646,7 +614,7 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
     else:
         conn.rollback()
         conn.close()
-        return web.json_response({"error": "Кейс не налаштований"}, status=400)
+        return web.json_response({"error": "Кейс не настроен"}, status=400)
 
     return web.json_response({"won": won, "state": build_app_state(user_id)})
 
@@ -659,9 +627,9 @@ async def handle_api_sell(request: web.Request) -> web.Response:
 
     target = next((x for x in u["inventory"] if x["uid"] == item_uid), None)
     if not target:
-        return web.json_response({"error": "Предмет не знайдено"}, status=404)
+        return web.json_response({"error": "Предмет не найден"}, status=404)
     if target["status"] == "withdrawing":
-        return web.json_response({"error": "Предмет на 7-денному виводі — продати не можна!"}, status=400)
+        return web.json_response({"error": "Предмет на 7-дневном выводе — продать нельзя!"}, status=400)
 
     sell_stars = max(1, int(target["value"] * 0.8))
     conn = db_conn()
@@ -683,18 +651,17 @@ async def handle_api_upgrade(request: web.Request) -> web.Response:
     tgt = NFT_CATALOG.get(target_id)
 
     if not src or not tgt:
-        return web.json_response({"error": "Невірний предмет або ціль"}, status=400)
+        return web.json_response({"error": "Неверный предмет или цель"}, status=400)
     if src["status"] == "withdrawing":
-        return web.json_response({"error": "Предмет на 7-денному виводі — апгрейд заблоковано!"}, status=400)
+        return web.json_response({"error": "Предмет на 7-дневном выводе — апгрейд заблокирован!"}, status=400)
     if tgt["value"] <= src["value"]:
-        return web.json_response({"error": "Ціль має бути дорожчою за поточний NFT"}, status=400)
+        return web.json_response({"error": "Цель должна быть дороже текущего NFT"}, status=400)
 
     chance = round(max(5.0, min(85.0, (src["value"] / tgt["value"]) * 95.0)), 1)
     success = random.uniform(0.0, 100.0) <= chance
 
     conn = db_conn()
     conn.execute("DELETE FROM inventory WHERE item_uid = ? AND user_id = ?", (source_uid, user_id))
-    new_item_uid = None
     if success:
         new_item_uid = f"nft_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
         conn.execute(
@@ -726,9 +693,9 @@ async def handle_api_withdraw(request: web.Request) -> web.Response:
     u = ensure_user(user_id)
     target = next((x for x in u["inventory"] if x["uid"] == item_uid), None)
     if not target:
-        return web.json_response({"error": "Предмет не знайдено"}, status=404)
+        return web.json_response({"error": "Предмет не найден"}, status=404)
     if target["status"] == "withdrawing":
-        return web.json_response({"error": "Вже поставлено на 7-денний вивід"}, status=400)
+        return web.json_response({"error": "Уже поставлено на 7-дневный вывод"}, status=400)
 
     now = int(time.time())
     until = now + WITHDRAW_HOLD_SECONDS
@@ -748,11 +715,11 @@ async def handle_api_withdraw(request: web.Request) -> web.Response:
     handle = f"@{u['username']}" if u["username"] else "Без тега"
     await notify_admins(
         bot,
-        "📤 <b>ЗАЯВКА НА ВИВІД (7 ДНІВ)</b>\n"
+        "📤 <b>ЗАЯВКА НА ВЫВОД (7 ДНЕЙ)</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"👤 Користувач: {handle} (<code>{user_id}</code>)\n"
+        f"👤 Пользователь: {handle} (<code>{user_id}</code>)\n"
         f"🎁 Предмет: <b>{target['emoji']} {target['name']}</b> ({target['value']} ⭐)\n"
-        f"⏳ Холд до зникнення з інвентарю: <b>7 днів</b>\n"
+        f"⏳ Холд до исчезновения из инвентаря: <b>7 дней</b>\n"
         "━━━━━━━━━━━━━━━━━━━━",
     )
 
@@ -766,9 +733,9 @@ async def handle_api_promo(request: web.Request) -> web.Response:
     u = ensure_user(user_id)
 
     if code not in PROMO_CODES:
-        return web.json_response({"error": "Невірний промокод"}, status=400)
+        return web.json_response({"error": "Неверный промокод"}, status=400)
     if code in u["used_promos"]:
-        return web.json_response({"error": "Промокод уже активовано"}, status=400)
+        return web.json_response({"error": "Промокод уже активирован"}, status=400)
 
     bonus = PROMO_CODES[code]
     used_list = list(u["used_promos"]) + [code]
@@ -793,6 +760,8 @@ async def main():
     app["bot"] = bot
     app.router.add_get("/", handle_index)
     app.router.add_get("/health", handle_health)
+    if WEBAPP_ASSETS_DIR.exists():
+        app.router.add_static("/assets/", path=str(WEBAPP_ASSETS_DIR), name="assets")
     app.router.add_get("/api/state", handle_api_state)
     app.router.add_post("/api/create_invoice", handle_api_create_invoice)
     app.router.add_post("/api/open_case", handle_api_open_case)
