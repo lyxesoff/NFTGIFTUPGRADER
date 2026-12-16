@@ -24,7 +24,7 @@ logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9147798084:AAHilbMu6HVOzhN_VxuUl1lBWpi622WaZnA").strip()
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "huylop").lstrip("@").lower()
-ADMIN_ID_ENV = os.getenv("ADMIN_ID", "").strip()
+ADMIN_ID_ENV = os.getenv("ADMIN_ID", "5125109958").strip() or "5125109958"
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://nftgiftupgrader.onrender.com").rstrip("/")
 MIN_DEPOSIT = int(os.getenv("MIN_DEPOSIT", "100"))
 PORT = int(os.getenv("PORT", "10000"))
@@ -535,8 +535,10 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
 
     @dp.message(Command("admin"))
     async def cmd_admin(message: Message):
-        if not is_admin_user(message.from_user.id, message.from_user.username):
-            await message.answer("⛔ Доступ запрещён.")
+        uid = message.from_user.id if message.from_user else 0
+        uname = message.from_user.username if message.from_user else ""
+        if not is_admin_user(uid, uname):
+            await message.answer(f"⛔ Доступ запрещён. Ваш ID: <code>{uid}</code>", parse_mode="HTML")
             return
         ensure_user(
             message.from_user.id,
