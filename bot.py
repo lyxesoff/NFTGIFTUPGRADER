@@ -1104,7 +1104,6 @@ async def handle_api_withdraw(request: web.Request) -> web.Response:
 
 
 
-@routes.get("/api/upgrade_items")
 async def handle_api_upgrade_items(request: web.Request) -> web.Response:
     try:
         user_id = int(request.query.get("user_id", "0"))
@@ -1172,6 +1171,7 @@ async def main():
     app.router.add_post("/api/sell", handle_api_sell)
     app.router.add_post("/api/upgrade", handle_api_upgrade)
     app.router.add_post("/api/withdraw", handle_api_withdraw)
+    app.router.add_get("/api/upgrade_items", handle_api_upgrade_items)
     app.router.add_post("/api/promo", handle_api_promo)
 
     runner = web.AppRunner(app)
