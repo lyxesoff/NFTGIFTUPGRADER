@@ -142,6 +142,33 @@ def init_db():
         )
         """
     )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS promos (
+            code TEXT PRIMARY KEY,
+            reward INTEGER NOT NULL,
+            max_uses INTEGER NOT NULL,
+            used_by TEXT DEFAULT '[]',
+            created_at INTEGER DEFAULT 0
+        )
+        """
+    )
+    cur.execute(
+        "INSERT OR IGNORE INTO settings (key, value) VALUES ('maintenance', '0')"
+    )
+    for p_code, p_reward in PROMO_CODES.items():
+        cur.execute(
+            "INSERT OR IGNORE INTO promos (code, reward, max_uses, used_by, created_at) VALUES (?, ?, 100, '[]', ?)",
+            (p_code.upper(), int(p_reward), int(time.time())),
+        )
     conn.commit()
     conn.close()
 
@@ -239,6 +266,129 @@ def ensure_user(user_id: int, username: str = "", first_name: str = "", ref_id: 
     }
 
 
+MAINTENANCE_TEXT = "упс извините в програме проходят тех роботи"
+ALLOWED_PROMO_LIMITS = (1, 5, 30, 100)
+ADMIN_PROMO_DRAFTS: dict[int, dict] = {}
+ADMIN_AWAITING_INPUT: dict[int, str] = {}
+
+
+def is_maintenance_on() -> bool:
+    conn = db_conn()
+    row = conn.execute("SELECT value FROM settings WHERE key = 'maintenance'").fetchone()
+    conn.close()
+    return bool(row and str(row["value"]) == "1")
+
+
+def set_maintenance_state(enabled: bool) -> bool:
+    conn = db_conn()
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES ('maintenance', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        ("1" if enabled else "0",),
+    )
+    conn.commit()
+    conn.close()
+    return bool(enabled)
+
+
+def give_stars_to_user(target_user_id: int, amount: int, username: str = "", first_name: str = "") -> int:
+    ensure_user(target_user_id, username=username, first_name=first_name)
+    conn = db_conn()
+    conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (int(amount), int(target_user_id)))
+    conn.commit()
+    new_bal = conn.execute("SELECT stars FROM users WHERE user_id = ?", (int(target_user_id),)).fetchone()["stars"]
+    conn.close()
+    return int(new_bal)
+
+
+def create_promo_code(code: str, reward: int, max_uses: int) -> tuple[bool, str]:
+    clean = (code or "").strip().upper()
+    if not clean or len(clean) > 32:
+        return False, "Неверный код промокода (1-32 символа)."
+    if int(reward) <= 0 or int(reward) > 10_000_000:
+        return False, "Награда должна быть больше 0."
+    if int(max_uses) not in ALLOWED_PROMO_LIMITS:
+        return False, "Лимит может быть только: 1, 5, 30 или 100."
+
+    conn = db_conn()
+    conn.execute(
+        """
+        INSERT INTO promos (code, reward, max_uses, used_by, created_at)
+        VALUES (?, ?, ?, '[]', ?)
+        ON CONFLICT(code) DO UPDATE SET
+            reward = excluded.reward,
+            max_uses = excluded.max_uses,
+            used_by = '[]',
+            created_at = excluded.created_at
+        """,
+        (clean, int(reward), int(max_uses), int(time.time())),
+    )
+    conn.commit()
+    conn.close()
+    return True, f"Промокод <code>{clean}</code> сохранён: <b>+{int(reward)} ⭐</b>, лимит: <b>{int(max_uses)}</b> чел."
+
+
+def list_promo_codes() -> list[dict]:
+    conn = db_conn()
+    rows = conn.execute("SELECT * FROM promos ORDER BY created_at DESC, code ASC").fetchall()
+    conn.close()
+    result = []
+    for r in rows:
+        used = json.loads(r["used_by"] or "[]")
+        result.append(
+            {
+                "code": r["code"],
+                "reward": int(r["reward"]),
+                "max_uses": int(r["max_uses"]),
+                "used_count": len(used),
+                "left": max(0, int(r["max_uses"]) - len(used)),
+            }
+        )
+    return result
+
+
+def redeem_promo_code(user_id: int, code: str) -> tuple[bool, str, int]:
+    clean = (code or "").strip().upper()
+    if not clean:
+        return False, "Введите промокод", 0
+
+    ensure_user(user_id)
+    conn = db_conn()
+    row = conn.execute("SELECT * FROM promos WHERE code = ?", (clean,)).fetchone()
+    if not row:
+        conn.close()
+        return False, "Неверный промокод", 0
+
+    used_by = json.loads(row["used_by"] or "[]")
+    max_uses = int(row["max_uses"])
+    reward = int(row["reward"])
+
+    if int(user_id) in used_by:
+        conn.close()
+        return False, "Вы уже активировали этот промокод", 0
+
+    if len(used_by) >= max_uses:
+        conn.close()
+        return False, "Лимит активаций промокода исчерпан", 0
+
+    used_by.append(int(user_id))
+    u_row = conn.execute("SELECT used_promos FROM users WHERE user_id = ?", (int(user_id),)).fetchone()
+    u_promos = json.loads((u_row["used_promos"] if u_row else None) or "[]")
+    if clean not in u_promos:
+        u_promos.append(clean)
+
+    conn.execute(
+        "UPDATE promos SET used_by = ? WHERE code = ?",
+        (json.dumps(used_by), clean),
+    )
+    conn.execute(
+        "UPDATE users SET stars = stars + ?, used_promos = ? WHERE user_id = ?",
+        (reward, json.dumps(u_promos), int(user_id)),
+    )
+    conn.commit()
+    conn.close()
+    return True, "Активировано", reward
+
+
 def is_admin_user(user_id: int, username: str | None) -> bool:
     if ADMIN_ID_ENV and str(user_id) == ADMIN_ID_ENV:
         return True
@@ -269,16 +419,40 @@ async def notify_admins(bot: Bot, text: str):
 
 
 def admin_panel_kb() -> InlineKeyboardMarkup:
+    maint = is_maintenance_on()
+    maint_btn_text = "🔴 Выключить техработы" if maint else "🟢 Включить техработы"
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="📤 Заявки (7 дней)", callback_data="adm:withdraws"),
-                InlineKeyboardButton(text="📊 Статистика", callback_data="adm:stats"),
+                InlineKeyboardButton(text="⭐ Выдать себе +100", callback_data="adm:give_self:100"),
+                InlineKeyboardButton(text="⭐ Выдать себе +1000", callback_data="adm:give_self:1000"),
             ],
             [
-                InlineKeyboardButton(text="⭐ Выдать 100 ⭐ себе", callback_data="adm:give_self_100"),
+                InlineKeyboardButton(text="🎟 Создать промокод", callback_data="adm:promo_new"),
+                InlineKeyboardButton(text="📋 Промокоды", callback_data="adm:promo_list"),
+            ],
+            [
+                InlineKeyboardButton(text=maint_btn_text, callback_data="adm:toggle_maint"),
+                InlineKeyboardButton(text="📤 Заявки (7д)", callback_data="adm:withdraws"),
+            ],
+            [
+                InlineKeyboardButton(text="📊 Статистика", callback_data="adm:stats"),
                 InlineKeyboardButton(text="🔄 Обновить", callback_data="adm:home"),
             ],
+        ]
+    )
+
+
+def promo_limits_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="1 (кто успеет)", callback_data="adm:plim:1"),
+                InlineKeyboardButton(text="5 чел.", callback_data="adm:plim:5"),
+                InlineKeyboardButton(text="30 чел.", callback_data="adm:plim:30"),
+                InlineKeyboardButton(text="100 чел.", callback_data="adm:plim:100"),
+            ],
+            [InlineKeyboardButton(text="⬅️ Назад в админку", callback_data="adm:home")],
         ]
     )
 
@@ -290,18 +464,38 @@ def render_admin_text() -> str:
     stars_sum = conn.execute("SELECT COALESCE(SUM(stars), 0) AS s FROM users").fetchone()["s"]
     hold_cnt = conn.execute("SELECT COUNT(*) AS c FROM inventory WHERE status = 'withdrawing'").fetchone()["c"]
     conn.close()
+    maint_status = "ВКЛЮЧЕНЫ (доступ только у админа)" if is_maintenance_on() else "ВЫКЛЮЧЕНЫ"
+    promos_cnt = conn.execute("SELECT COUNT(*) AS c FROM promos").fetchone()["c"]
     return (
         "👑 <b>АДМИН-ПАНЕЛЬ (@huylop)</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
+        f"🛠 Техработы: <b>{maint_status}</b>\n"
         f"👥 Игроков в базе: <code>{users_cnt}</code>\n"
         f"⭐ Всего звёзд на балансах: <code>{stars_sum}</code>\n"
+        f"🎟 Промокодов в базе: <code>{promos_cnt}</code>\n"
         f"⏳ Предметов на 7-дневном выводе: <code>{hold_cnt}</code>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "<i>Выберите нужное действие или напишите, какие кнопки добавить дальше.</i>"
+        "Команды: <code>/give 1000</code>, <code>/addpromo КОД 250 5</code> (лимит: 1, 5, 30, 100), <code>/tech on|off</code>"
     )
 
 
 async def register_bot_handlers(dp: Dispatcher, bot: Bot):
+    @dp.message.outer_middleware()
+    async def maintenance_msg_mw(handler, event, data):
+        if isinstance(event, Message) and event.from_user:
+            if is_maintenance_on() and not is_admin_user(event.from_user.id, event.from_user.username):
+                await event.answer(MAINTENANCE_TEXT)
+                return
+        return await handler(event, data)
+
+    @dp.callback_query.outer_middleware()
+    async def maintenance_cb_mw(handler, event, data):
+        if isinstance(event, CallbackQuery) and event.from_user:
+            if is_maintenance_on() and not is_admin_user(event.from_user.id, event.from_user.username):
+                await event.answer(MAINTENANCE_TEXT, show_alert=True)
+                return
+        return await handler(event, data)
+
     @dp.message(CommandStart())
     async def cmd_start(message: Message):
         ref_id = None
@@ -368,14 +562,58 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
             await call.answer("Статистика обновлена")
             return
 
-        if action == "give_self_100":
-            ensure_user(call.from_user.id, call.from_user.username or "huylop", call.from_user.first_name or "Admin")
-            conn = db_conn()
-            conn.execute("UPDATE users SET stars = stars + 100 WHERE user_id = ?", (call.from_user.id,))
-            conn.commit()
-            conn.close()
+        if action.startswith("give_self:"):
+            amt = int(action.split(":", 1)[1])
+            new_bal = give_stars_to_user(
+                call.from_user.id,
+                amt,
+                username=call.from_user.username or "huylop",
+                first_name=call.from_user.first_name or "Admin",
+            )
             await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
-            await call.answer("Начислено +100 ⭐", show_alert=True)
+            await call.answer(f"Начислено +{amt} ⭐. Баланс: {new_bal} ⭐", show_alert=True)
+            return
+
+        if action == "toggle_maint":
+            new_state = set_maintenance_state(not is_maintenance_on())
+            await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
+            await call.answer("Техработы ВКЛЮЧЕНЫ" if new_state else "Техработы ВЫКЛЮЧЕНЫ", show_alert=True)
+            return
+
+        if action == "promo_new":
+            ADMIN_AWAITING_INPUT[call.from_user.id] = "promo_code"
+            ADMIN_PROMO_DRAFTS[call.from_user.id] = {}
+            await call.message.answer(
+                "🎟 <b>Создание промокода (Шаг 1/3)</b>\n"
+                "Напиши название промокода (например: <code>NEWYEAR</code>):"
+            )
+            await call.answer()
+            return
+
+        if action.startswith("plim:"):
+            lim = int(action.split(":", 1)[1])
+            draft = ADMIN_PROMO_DRAFTS.get(call.from_user.id)
+            if not draft or "code" not in draft or "reward" not in draft:
+                await call.answer("Сначала начни создание промокода", show_alert=True)
+                return
+            ok, msg = create_promo_code(draft["code"], draft["reward"], lim)
+            ADMIN_PROMO_DRAFTS.pop(call.from_user.id, None)
+            ADMIN_AWAITING_INPUT.pop(call.from_user.id, None)
+            await call.message.answer(msg if ok else f"❌ {msg}")
+            await call.answer()
+            return
+
+        if action == "promo_list":
+            items = list_promo_codes()
+            if not items:
+                await call.message.answer("Промокодов пока нет.")
+            else:
+                lines = [
+                    f"• <code>{p['code']}</code>: <b>+{p['reward']} ⭐</b> | {p['used_count']}/{p['max_uses']} (осталось {p['left']})"
+                    for p in items
+                ]
+                await call.message.answer("📋 <b>Список промокодов:</b>\n" + "\n".join(lines))
+            await call.answer()
             return
 
         if action == "withdraws":
@@ -410,6 +648,76 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
 
             await call.message.edit_text(txt, reply_markup=admin_panel_kb(), parse_mode="HTML")
             await call.answer()
+
+    @dp.message(Command("give"))
+    async def cmd_give(message: Message):
+        if not is_admin_user(message.from_user.id, message.from_user.username):
+            await message.answer("⛔ Доступ запрещён.")
+            return
+        parts = (message.text or "").split()
+        if len(parts) == 2 and parts[1].isdigit():
+            amt = int(parts[1])
+            bal = give_stars_to_user(message.from_user.id, amt, message.from_user.username or "", message.from_user.first_name or "Admin")
+            await message.answer(f"✅ Выдано себе <b>+{amt} ⭐</b>. Баланс: <b>{bal} ⭐</b>")
+        elif len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
+            target_id = int(parts[1])
+            amt = int(parts[2])
+            bal = give_stars_to_user(target_id, amt)
+            await message.answer(f"✅ Выдано игроку <code>{target_id}</code> <b>+{amt} ⭐</b>. Баланс: <b>{bal} ⭐</b>")
+        else:
+            await message.answer("Использование: <code>/give 1000</code> или <code>/give ID 1000</code>")
+
+    @dp.message(Command("addpromo"))
+    async def cmd_addpromo(message: Message):
+        if not is_admin_user(message.from_user.id, message.from_user.username):
+            await message.answer("⛔ Доступ запрещён.")
+            return
+        parts = (message.text or "").split()
+        if len(parts) != 4 or not parts[2].isdigit() or not parts[3].isdigit():
+            await message.answer("Использование: <code>/addpromo КОД НАГРАДА ЛИМИТ</code> (лимит: 1, 5, 30, 100)")
+            return
+        ok, msg = create_promo_code(parts[1], int(parts[2]), int(parts[3]))
+        await message.answer(msg if ok else f"❌ {msg}")
+
+    @dp.message(Command("tech"))
+    async def cmd_tech(message: Message):
+        if not is_admin_user(message.from_user.id, message.from_user.username):
+            await message.answer("⛔ Доступ запрещён.")
+            return
+        parts = (message.text or "").split()
+        if len(parts) == 2 and parts[1].lower() in ("on", "1", "true"):
+            set_maintenance_state(True)
+            await message.answer(f"🛠 Техработы <b>ВКЛЮЧЕНЫ</b>. Остальным бот пишет: <code>{MAINTENANCE_TEXT}</code>")
+        elif len(parts) == 2 and parts[1].lower() in ("off", "0", "false"):
+            set_maintenance_state(False)
+            await message.answer("✅ Техработы <b>ВЫКЛЮЧЕНЫ</b>.")
+        else:
+            await message.answer("Использование: <code>/tech on</code> или <code>/tech off</code>")
+
+    @dp.message(F.text & ~F.text.startswith("/"))
+    async def admin_wizard_text(message: Message):
+        step = ADMIN_AWAITING_INPUT.get(message.from_user.id)
+        if not step or not is_admin_user(message.from_user.id, message.from_user.username):
+            return
+        txt = (message.text or "").strip()
+        if step == "promo_code":
+            ADMIN_PROMO_DRAFTS[message.from_user.id] = {"code": txt.upper()}
+            ADMIN_AWAITING_INPUT[message.from_user.id] = "promo_reward"
+            await message.answer(
+                f"Код: <code>{txt.upper()}</code>\n"
+                "<b>Шаг 2/3:</b> Сколько ⭐ даёт промокод? (напиши число, например <code>250</code>)"
+            )
+        elif step == "promo_reward":
+            if not txt.isdigit() or int(txt) <= 0:
+                await message.answer("❌ Введи положительное число звёзд.")
+                return
+            ADMIN_PROMO_DRAFTS[message.from_user.id]["reward"] = int(txt)
+            ADMIN_AWAITING_INPUT[message.from_user.id] = "promo_limit"
+            await message.answer(
+                f"Награда: <b>+{int(txt)} ⭐</b>\n"
+                "<b>Шаг 3/3:</b> Выбери, сколько человек могут активировать промокод:",
+                reply_markup=promo_limits_kb(),
+            )
 
     @dp.pre_checkout_query()
     async def on_pre_checkout(pre_checkout_query: PreCheckoutQuery):
@@ -515,6 +823,11 @@ async def handle_health(request: web.Request) -> web.Response:
 async def handle_api_state(request: web.Request) -> web.Response:
     try:
         user_id = int(request.query.get("user_id", "0"))
+    except ValueError:
+        user_id = 0
+    if is_maintenance_on() and not is_admin_user(user_id, request.query.get("username", "")):
+        return web.json_response({"error": MAINTENANCE_TEXT, "maintenance": True}, status=503)
+    try:
     except ValueError:
         return web.json_response({"error": "Invalid user_id"}, status=400)
     if user_id <= 0:
@@ -730,23 +1043,9 @@ async def handle_api_promo(request: web.Request) -> web.Response:
     data = await request.json()
     user_id = int(data.get("user_id", 0))
     code = str(data.get("code", "")).strip().upper()
-    u = ensure_user(user_id)
-
-    if code not in PROMO_CODES:
-        return web.json_response({"error": "Неверный промокод"}, status=400)
-    if code in u["used_promos"]:
-        return web.json_response({"error": "Промокод уже активирован"}, status=400)
-
-    bonus = PROMO_CODES[code]
-    used_list = list(u["used_promos"]) + [code]
-    conn = db_conn()
-    conn.execute(
-        "UPDATE users SET stars = stars + ?, used_promos = ? WHERE user_id = ?",
-        (bonus, json.dumps(used_list), user_id),
-    )
-    conn.commit()
-    conn.close()
-
+    ok, msg, bonus = redeem_promo_code(user_id, code)
+    if not ok:
+        return web.json_response({"error": msg}, status=400)
     return web.json_response({"bonus": bonus, "state": build_app_state(user_id)})
 
 
