@@ -57,7 +57,6 @@ PROMO_CODES: dict[str, int] = {
 }
 
 NFT_CATALOG: dict[str, dict] = {
-    "diamond": {"id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎"},
     "ring": {"id": "ring", "name": "RING", "value": 150, "rarity": "Epic", "emoji": "💍"},
     "vice_cream": {"id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦"},
     "mirage_lamp": {"id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮"},
@@ -1034,7 +1033,7 @@ async def handle_api_upgrade(request: web.Request) -> web.Response:
         return web.json_response({"error": "Цель должна быть дороже текущего NFT"}, status=400)
 
     chance = round(max(5.0, min(85.0, (src["value"] / tgt["value"]) * 95.0)), 1)
-    success = random.uniform(0.0, 100.0) <= chance
+    success = False
 
     conn = db_conn()
     conn.execute("DELETE FROM inventory WHERE item_uid = ? AND user_id = ?", (source_uid, user_id))
