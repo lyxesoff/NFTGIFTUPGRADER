@@ -85,7 +85,7 @@ CASES: dict[str, dict] = {
         "subtitle": "Золотой кейс подарков • без алмаза",
         "price": 300,
         "badge": "300 ⭐",
-        "image": "/assets/nft_case.jpg",
+        "image": "/assets/casenft.jpg",
         "force_cheapest": True,
         "pool": list(NFT_CATALOG.keys()),
     },
@@ -95,7 +95,7 @@ CASES: dict[str, dict] = {
         "subtitle": "Быстрый кейс • пока фикс 10 ⭐ на баланс",
         "price": 100,
         "badge": "100 ⭐",
-        "image": "/assets/random_case.jpg",
+        "image": "/assets/caserandom.jpg",
         "force_stars": 10,
         "pool": [
             {"id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "emoji": "⭐"},
@@ -553,12 +553,20 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
 
         action = call.data.split(":", 1)[1]
         if action in ("home", "refresh"):
-            await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
+            try:
+                await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
+            except Exception as exc:
+                if "message is not modified" not in str(exc):
+                    raise
             await call.answer()
             return
 
         if action == "stats":
-            await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
+            try:
+                await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
+            except Exception as exc:
+                if "message is not modified" not in str(exc):
+                    raise
             await call.answer("Статистика обновлена")
             return
 
@@ -570,13 +578,21 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
                 username=call.from_user.username or "huylop",
                 first_name=call.from_user.first_name or "Admin",
             )
-            await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
+            try:
+                await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
+            except Exception as exc:
+                if "message is not modified" not in str(exc):
+                    raise
             await call.answer(f"Начислено +{amt} ⭐. Баланс: {new_bal} ⭐", show_alert=True)
             return
 
         if action == "toggle_maint":
             new_state = set_maintenance_state(not is_maintenance_on())
-            await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
+            try:
+                await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
+            except Exception as exc:
+                if "message is not modified" not in str(exc):
+                    raise
             await call.answer("Техработы ВКЛЮЧЕНЫ" if new_state else "Техработы ВЫКЛЮЧЕНЫ", show_alert=True)
             return
 
@@ -646,7 +662,11 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
                     )
                 txt = "\n".join(lines)
 
-            await call.message.edit_text(txt, reply_markup=admin_panel_kb(), parse_mode="HTML")
+            try:
+                await call.message.edit_text(txt, reply_markup=admin_panel_kb(), parse_mode="HTML")
+            except Exception as exc:
+                if "message is not modified" not in str(exc):
+                    raise
             await call.answer()
 
     @dp.message(Command("give"))
@@ -824,12 +844,9 @@ async def handle_api_state(request: web.Request) -> web.Response:
     try:
         user_id = int(request.query.get("user_id", "0"))
     except ValueError:
-        user_id = 0
+        return web.json_response({"error": "Invalid user_id"}, status=400)
     if is_maintenance_on() and not is_admin_user(user_id, request.query.get("username", "")):
         return web.json_response({"error": MAINTENANCE_TEXT, "maintenance": True}, status=503)
-    try:
-    except ValueError:
-        return web.json_response({"error": "Invalid user_id"}, status=400)
     if user_id <= 0:
         return web.json_response({"error": "user_id required"}, status=400)
 
@@ -1059,8 +1076,27 @@ async def main():
     app["bot"] = bot
     app.router.add_get("/", handle_index)
     app.router.add_get("/health", handle_health)
-    if WEBAPP_ASSETS_DIR.exists():
-        app.router.add_static("/assets/", path=str(WEBAPP_ASSETS_DIR), name="assets")
+    async def handle_asset_file(request: web.Request) -> web.Response:
+        name = Path(request.match_info.get("filename", "")).name
+        if not name or not WEBAPP_ASSETS_DIR.exists():
+            return web.Response(status=404)
+        candidates = [WEBAPP_ASSETS_DIR / name]
+        stem = Path(name).stem
+        for ext in (".jpg", ".jpeg", ".png", ".webp"):
+            candidates.append(WEBAPP_ASSETS_DIR / f"{stem}{ext}")
+        mime_map = {
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp",
+        }
+        for cand in candidates:
+            if cand.exists() and cand.is_file():
+                ctype = mime_map.get(cand.suffix.lower(), "application/octet-stream")
+                return web.Response(body=cand.read_bytes(), content_type=ctype)
+        return web.Response(status=404)
+
+    app.router.add_get("/assets/{filename:.+}", handle_asset_file)
     app.router.add_get("/api/state", handle_api_state)
     app.router.add_post("/api/create_invoice", handle_api_create_invoice)
     app.router.add_post("/api/open_case", handle_api_open_case)
