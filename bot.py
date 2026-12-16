@@ -22,10 +22,16 @@ from aiogram.types import (
 
 logging.basicConfig(level=logging.INFO)
 
-BOT_TOKEN = os.getenv("BOT_TOKEN", "9147798084:AAHilbMu6HVOzhN_VxuUl1lBWpi622WaZnA").strip()
-ADMIN_USERNAME = "huylop"
+# ==============================================================================
+# КОНФІГУРАЦІЯ ТА ТВОЇ ДАНІ АДМІНІСТРАТОРА
+# ==============================================================================
 ADMIN_ID = 5125109958
 ADMIN_USERNAME = "huylop"
+ADMIN_FIRST_NAME = "𝔗𝟷𝔪𝔬𝔰𝔥𝔠𝔨𝔄"
+ADMIN_LAST_NAME = "T1moshckA"
+ADMIN_LANG = "uk"
+
+BOT_TOKEN = os.getenv("BOT_TOKEN", "9147798084:AAHilbMu6HVOzhN_VxuUl1lBWpi622WaZnA").strip()
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://nftgiftupgrader.onrender.com").rstrip("/")
 MIN_DEPOSIT = int(os.getenv("MIN_DEPOSIT", "100"))
 PORT = int(os.getenv("PORT", "10000"))
@@ -40,13 +46,16 @@ WEBAPP_ASSETS_DIR = WEBAPP_DIR / "assets"
 if not BOT_TOKEN:
     raise RuntimeError("Не задан BOT_TOKEN")
 
+MAINTENANCE_TEXT = "упс извините в програме проходят тех роботи"
+ALLOWED_PROMO_LIMITS = (1, 5, 30, 100)
+WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600
+
 PROMO_CODES: dict[str, int] = {
     "VIP100": 100,
     "LUXURY777": 777,
     "START50": 50,
 }
 
-# Каталог NFT (без АЛМАЗ в NFT-кейсе; самый дешёвый — VICE CREAM = 417)
 NFT_CATALOG: dict[str, dict] = {
     "vice_cream": {"id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦"},
     "mirage_lamp": {"id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮"},
@@ -108,7 +117,16 @@ CASES: dict[str, dict] = {
     },
 }
 
-WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600
+ADMIN_PROMO_DRAFTS: dict[int, dict] = {}
+ADMIN_AWAITING_INPUT: dict[int, str] = {}
+
+
+def is_admin_user(user_id: int | None, username: str | None = None) -> bool:
+    if user_id is not None and int(user_id) == ADMIN_ID:
+        return True
+    if username and username.lstrip("@").lower() == ADMIN_USERNAME:
+        return True
+    return False
 
 
 def init_db():
@@ -162,9 +180,7 @@ def init_db():
         )
         """
     )
-    cur.execute(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('maintenance', '0')"
-    )
+    cur.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('maintenance', '0')")
     for p_code, p_reward in PROMO_CODES.items():
         cur.execute(
             "INSERT OR IGNORE INTO promos (code, reward, max_uses, used_by, created_at) VALUES (?, ?, 100, '[]', ?)",
@@ -265,12 +281,6 @@ def ensure_user(user_id: int, username: str = "", first_name: str = "", ref_id: 
         "used_promos": json.loads(row["used_promos"] or "[]"),
         "inventory": inventory,
     }
-
-
-MAINTENANCE_TEXT = "упс извините в програме проходят тех роботи"
-ALLOWED_PROMO_LIMITS = (1, 5, 30, 100)
-ADMIN_PROMO_DRAFTS: dict[int, dict] = {}
-ADMIN_AWAITING_INPUT: dict[int, str] = {}
 
 
 def is_maintenance_on() -> bool:
@@ -377,10 +387,7 @@ def redeem_promo_code(user_id: int, code: str) -> tuple[bool, str, int]:
     if clean not in u_promos:
         u_promos.append(clean)
 
-    conn.execute(
-        "UPDATE promos SET used_by = ? WHERE code = ?",
-        (json.dumps(used_by), clean),
-    )
+    conn.execute("UPDATE promos SET used_by = ? WHERE code = ?", (json.dumps(used_by), clean))
     conn.execute(
         "UPDATE users SET stars = stars + ?, used_promos = ? WHERE user_id = ?",
         (reward, json.dumps(u_promos), int(user_id)),
@@ -390,31 +397,11 @@ def redeem_promo_code(user_id: int, code: str) -> tuple[bool, str, int]:
     return True, "Активировано", reward
 
 
-def is_admin_user(user_id: int, username: str | None) -> bool:
-    if int(user_id) == 5125109958:
-        return True
-    if username and username.lstrip("@").lower() == "huylop":
-        return True
-    return False
-
-
 async def notify_admins(bot: Bot, text: str):
-    targets: set[int] = {5125109958}
-
-    conn = db_conn()
-    rows = conn.execute(
-        "SELECT user_id FROM users WHERE LOWER(username) = ?",
-        (ADMIN_USERNAME,),
-    ).fetchall()
-    conn.close()
-    for r in rows:
-        targets.add(int(r["user_id"]))
-
-    for admin_uid in targets:
-        try:
-            await bot.send_message(admin_uid, text, parse_mode="HTML")
-        except Exception as exc:
-            logging.warning("Не удалось отправить сообщение админу %s: %s", admin_uid, exc)
+    try:
+        await bot.send_message(ADMIN_ID, text, parse_mode="HTML")
+    except Exception as exc:
+        logging.warning("Не удалось отправить сообщение админу %s: %s", ADMIN_ID, exc)
 
 
 def admin_panel_kb() -> InlineKeyboardMarkup:
@@ -462,11 +449,12 @@ def render_admin_text() -> str:
     users_cnt = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
     stars_sum = conn.execute("SELECT COALESCE(SUM(stars), 0) AS s FROM users").fetchone()["s"]
     hold_cnt = conn.execute("SELECT COUNT(*) AS c FROM inventory WHERE status = 'withdrawing'").fetchone()["c"]
+    promos_cnt = conn.execute("SELECT COUNT(*) AS c FROM promos").fetchone()["c"]
     conn.close()
     maint_status = "ВКЛЮЧЕНЫ (доступ только у админа)" if is_maintenance_on() else "ВЫКЛЮЧЕНЫ"
-    promos_cnt = conn.execute("SELECT COUNT(*) AS c FROM promos").fetchone()["c"]
     return (
-        "👑 <b>АДМИН-ПАНЕЛЬ (@huylop)</b>\n"
+        f"👑 <b>АДМИН-ПАНЕЛЬ (@{ADMIN_USERNAME})</b>\n"
+        f"👤 Админ: <code>{ADMIN_ID}</code> • {ADMIN_FIRST_NAME} {ADMIN_LAST_NAME} ({ADMIN_LANG})\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         f"🛠 Техработы: <b>{maint_status}</b>\n"
         f"👥 Игроков в базе: <code>{users_cnt}</code>\n"
@@ -478,10 +466,32 @@ def render_admin_text() -> str:
     )
 
 
+async def send_admin_panel(message: Message):
+    uid = message.from_user.id if message.from_user else 0
+    uname = message.from_user.username if message.from_user else ""
+    if not is_admin_user(uid, uname):
+        await message.answer(f"⛔ Доступ запрещён. Ваш ID: <code>{uid}</code>", parse_mode="HTML")
+        return
+    ensure_user(
+        ADMIN_ID,
+        username=uname or ADMIN_USERNAME,
+        first_name=(message.from_user.first_name if message.from_user else "") or ADMIN_FIRST_NAME,
+    )
+    await message.answer(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
+
+
 async def register_bot_handlers(dp: Dispatcher, bot: Bot):
+    # Обробник /admin реєструємо першим і напряму на dp, щоб його нічого не перекривало
+    @dp.message(Command("admin"))
+    async def cmd_admin(message: Message):
+        await send_admin_panel(message)
+
     @dp.message.outer_middleware()
     async def maintenance_msg_mw(handler, event, data):
         if isinstance(event, Message) and event.from_user:
+            # Команда /admin завжди проходить до хендлера
+            if (event.text or "").strip().lower().startswith("/admin"):
+                return await handler(event, data)
             if is_maintenance_on() and not is_admin_user(event.from_user.id, event.from_user.username):
                 await event.answer(MAINTENANCE_TEXT)
                 return
@@ -490,6 +500,8 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
     @dp.callback_query.outer_middleware()
     async def maintenance_cb_mw(handler, event, data):
         if isinstance(event, CallbackQuery) and event.from_user:
+            if (event.data or "").startswith("adm:"):
+                return await handler(event, data)
             if is_maintenance_on() and not is_admin_user(event.from_user.id, event.from_user.username):
                 await event.answer(MAINTENANCE_TEXT, show_alert=True)
                 return
@@ -512,17 +524,18 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
             ref_id=ref_id,
         )
 
-        # Пополнение только внутри самого Mini App (кнопки оплаты в боте нет)
-        kb = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="👑 Открыть NFT Lounge",
-                        web_app=WebAppInfo(url=WEBAPP_URL),
-                    )
-                ]
+        rows = [
+            [
+                InlineKeyboardButton(
+                    text="👑 Открыть NFT Lounge",
+                    web_app=WebAppInfo(url=WEBAPP_URL),
+                )
             ]
-        )
+        ]
+        if is_admin_user(message.from_user.id, message.from_user.username):
+            rows.append([InlineKeyboardButton(text="🛠 Админ-панель", callback_data="adm:home")])
+
+        kb = InlineKeyboardMarkup(inline_keyboard=rows)
         await message.answer(
             "✨ <b>LUXURY NFT LOUNGE</b> ✨\n\n"
             f"⭐ Ваш баланс: <b>{u['stars']}</b>\n"
@@ -531,18 +544,6 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
             reply_markup=kb,
             parse_mode="HTML",
         )
-
-    @dp.message(Command("admin"))
-    async def cmd_admin(message: Message):
-        if not is_admin_user(message.from_user.id, message.from_user.username):
-            await message.answer("⛔ Доступ запрещён.")
-            return
-        ensure_user(
-            message.from_user.id,
-            message.from_user.username or "huylop",
-            message.from_user.first_name or "Admin",
-        )
-        await message.answer(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
 
     @dp.callback_query(F.data.startswith("adm:"))
     async def cb_admin(call: CallbackQuery):
@@ -574,8 +575,8 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
             new_bal = give_stars_to_user(
                 call.from_user.id,
                 amt,
-                username=call.from_user.username or "huylop",
-                first_name=call.from_user.first_name or "Admin",
+                username=call.from_user.username or ADMIN_USERNAME,
+                first_name=call.from_user.first_name or ADMIN_FIRST_NAME,
             )
             try:
                 await call.message.edit_text(render_admin_text(), reply_markup=admin_panel_kb(), parse_mode="HTML")
@@ -600,7 +601,8 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
             ADMIN_PROMO_DRAFTS[call.from_user.id] = {}
             await call.message.answer(
                 "🎟 <b>Создание промокода (Шаг 1/3)</b>\n"
-                "Напиши название промокода (например: <code>NEWYEAR</code>):"
+                "Напиши название промокода (например: <code>NEWYEAR</code>):",
+                parse_mode="HTML",
             )
             await call.answer()
             return
@@ -614,7 +616,7 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
             ok, msg = create_promo_code(draft["code"], draft["reward"], lim)
             ADMIN_PROMO_DRAFTS.pop(call.from_user.id, None)
             ADMIN_AWAITING_INPUT.pop(call.from_user.id, None)
-            await call.message.answer(msg if ok else f"❌ {msg}")
+            await call.message.answer(msg if ok else f"❌ {msg}", parse_mode="HTML")
             await call.answer()
             return
 
@@ -627,7 +629,7 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
                     f"• <code>{p['code']}</code>: <b>+{p['reward']} ⭐</b> | {p['used_count']}/{p['max_uses']} (осталось {p['left']})"
                     for p in items
                 ]
-                await call.message.answer("📋 <b>Список промокодов:</b>\n" + "\n".join(lines))
+                await call.message.answer("📋 <b>Список промокодов:</b>\n" + "\n".join(lines), parse_mode="HTML")
             await call.answer()
             return
 
@@ -676,15 +678,15 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
         parts = (message.text or "").split()
         if len(parts) == 2 and parts[1].isdigit():
             amt = int(parts[1])
-            bal = give_stars_to_user(message.from_user.id, amt, message.from_user.username or "", message.from_user.first_name or "Admin")
-            await message.answer(f"✅ Выдано себе <b>+{amt} ⭐</b>. Баланс: <b>{bal} ⭐</b>")
+            bal = give_stars_to_user(message.from_user.id, amt, message.from_user.username or ADMIN_USERNAME, message.from_user.first_name or ADMIN_FIRST_NAME)
+            await message.answer(f"✅ Выдано себе <b>+{amt} ⭐</b>. Баланс: <b>{bal} ⭐</b>", parse_mode="HTML")
         elif len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
             target_id = int(parts[1])
             amt = int(parts[2])
             bal = give_stars_to_user(target_id, amt)
-            await message.answer(f"✅ Выдано игроку <code>{target_id}</code> <b>+{amt} ⭐</b>. Баланс: <b>{bal} ⭐</b>")
+            await message.answer(f"✅ Выдано игроку <code>{target_id}</code> <b>+{amt} ⭐</b>. Баланс: <b>{bal} ⭐</b>", parse_mode="HTML")
         else:
-            await message.answer("Использование: <code>/give 1000</code> или <code>/give ID 1000</code>")
+            await message.answer("Использование: <code>/give 1000</code> или <code>/give ID 1000</code>", parse_mode="HTML")
 
     @dp.message(Command("addpromo"))
     async def cmd_addpromo(message: Message):
@@ -693,10 +695,10 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
             return
         parts = (message.text or "").split()
         if len(parts) != 4 or not parts[2].isdigit() or not parts[3].isdigit():
-            await message.answer("Использование: <code>/addpromo КОД НАГРАДА ЛИМИТ</code> (лимит: 1, 5, 30, 100)")
+            await message.answer("Использование: <code>/addpromo КОД НАГРАДА ЛИМИТ</code> (лимит: 1, 5, 30, 100)", parse_mode="HTML")
             return
         ok, msg = create_promo_code(parts[1], int(parts[2]), int(parts[3]))
-        await message.answer(msg if ok else f"❌ {msg}")
+        await message.answer(msg if ok else f"❌ {msg}", parse_mode="HTML")
 
     @dp.message(Command("tech"))
     async def cmd_tech(message: Message):
@@ -706,12 +708,12 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
         parts = (message.text or "").split()
         if len(parts) == 2 and parts[1].lower() in ("on", "1", "true"):
             set_maintenance_state(True)
-            await message.answer(f"🛠 Техработы <b>ВКЛЮЧЕНЫ</b>. Остальным бот пишет: <code>{MAINTENANCE_TEXT}</code>")
+            await message.answer(f"🛠 Техработы <b>ВКЛЮЧЕНЫ</b>. Остальным бот пишет: <code>{MAINTENANCE_TEXT}</code>", parse_mode="HTML")
         elif len(parts) == 2 and parts[1].lower() in ("off", "0", "false"):
             set_maintenance_state(False)
-            await message.answer("✅ Техработы <b>ВЫКЛЮЧЕНЫ</b>.")
+            await message.answer("✅ Техработы <b>ВЫКЛЮЧЕНЫ</b>.", parse_mode="HTML")
         else:
-            await message.answer("Использование: <code>/tech on</code> или <code>/tech off</code>")
+            await message.answer("Использование: <code>/tech on</code> или <code>/tech off</code>", parse_mode="HTML")
 
     @dp.message(F.text & ~F.text.startswith("/"))
     async def admin_wizard_text(message: Message):
@@ -724,7 +726,8 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
             ADMIN_AWAITING_INPUT[message.from_user.id] = "promo_reward"
             await message.answer(
                 f"Код: <code>{txt.upper()}</code>\n"
-                "<b>Шаг 2/3:</b> Сколько ⭐ даёт промокод? (напиши число, например <code>250</code>)"
+                "<b>Шаг 2/3:</b> Сколько ⭐ даёт промокод? (напиши число, например <code>250</code>)",
+                parse_mode="HTML",
             )
         elif step == "promo_reward":
             if not txt.isdigit() or int(txt) <= 0:
@@ -736,6 +739,7 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
                 f"Награда: <b>+{int(txt)} ⭐</b>\n"
                 "<b>Шаг 3/3:</b> Выбери, сколько человек могут активировать промокод:",
                 reply_markup=promo_limits_kb(),
+                parse_mode="HTML",
             )
 
     @dp.pre_checkout_query()
@@ -1065,6 +1069,27 @@ async def handle_api_promo(request: web.Request) -> web.Response:
     return web.json_response({"bonus": bonus, "state": build_app_state(user_id)})
 
 
+async def handle_asset_file(request: web.Request) -> web.Response:
+    name = Path(request.match_info.get("filename", "")).name
+    if not name or not WEBAPP_ASSETS_DIR.exists():
+        return web.Response(status=404)
+    candidates = [WEBAPP_ASSETS_DIR / name]
+    stem = Path(name).stem
+    for ext in (".jpg", ".jpeg", ".png", ".webp"):
+        candidates.append(WEBAPP_ASSETS_DIR / f"{stem}{ext}")
+    mime_map = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+    }
+    for cand in candidates:
+        if cand.exists() and cand.is_file():
+            ctype = mime_map.get(cand.suffix.lower(), "application/octet-stream")
+            return web.Response(body=cand.read_bytes(), content_type=ctype)
+    return web.Response(status=404)
+
+
 async def main():
     init_db()
     bot = Bot(token=BOT_TOKEN)
@@ -1075,26 +1100,6 @@ async def main():
     app["bot"] = bot
     app.router.add_get("/", handle_index)
     app.router.add_get("/health", handle_health)
-    async def handle_asset_file(request: web.Request) -> web.Response:
-        name = Path(request.match_info.get("filename", "")).name
-        if not name or not WEBAPP_ASSETS_DIR.exists():
-            return web.Response(status=404)
-        candidates = [WEBAPP_ASSETS_DIR / name]
-        stem = Path(name).stem
-        for ext in (".jpg", ".jpeg", ".png", ".webp"):
-            candidates.append(WEBAPP_ASSETS_DIR / f"{stem}{ext}")
-        mime_map = {
-            ".jpg": "image/jpeg",
-            ".jpeg": "image/jpeg",
-            ".png": "image/png",
-            ".webp": "image/webp",
-        }
-        for cand in candidates:
-            if cand.exists() and cand.is_file():
-                ctype = mime_map.get(cand.suffix.lower(), "application/octet-stream")
-                return web.Response(body=cand.read_bytes(), content_type=ctype)
-        return web.Response(status=404)
-
     app.router.add_get("/assets/{filename:.+}", handle_asset_file)
     app.router.add_get("/api/state", handle_api_state)
     app.router.add_post("/api/create_invoice", handle_api_create_invoice)
