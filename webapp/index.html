@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uk">
+<html lang="ru">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -14,10 +14,8 @@
       --gold-2: #d4942a;
       --text: #f6f7fb;
       --muted: #9aa2b8;
-      --accent: #3b82f6;
       --danger: #ef4444;
-      --ok: #22c55e;
-      --border: rgba(245, 196, 81, 0.22);
+      --border: rgba(245, 196, 81, 0.24);
     }
 
     * {
@@ -42,14 +40,9 @@
       align-items: center;
       justify-content: space-between;
       padding: 12px 14px;
-      background: rgba(8, 9, 13, 0.88);
+      background: rgba(8, 9, 13, 0.9);
       backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
-    }
-
-    .brand {
-      display: flex;
-      flex-direction: column;
     }
 
     .brand-title {
@@ -119,16 +112,27 @@
     }
 
     .case-art {
-      width: 78px;
-      height: 78px;
+      width: 84px;
+      height: 84px;
       border-radius: 16px;
-      background: radial-gradient(circle, rgba(245, 196, 81, 0.25), rgba(20, 24, 38, 0.95));
+      background: radial-gradient(circle, rgba(245, 196, 81, 0.22), rgba(20, 24, 38, 0.95));
       border: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 40px;
+      overflow: hidden;
       flex-shrink: 0;
+      position: relative;
+    }
+
+    .case-art img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .fallback-glyph {
+      font-size: 38px;
     }
 
     .case-title {
@@ -173,7 +177,6 @@
       color: #fca5a5;
     }
 
-    /* Анімація падіння кейсу + рулетка */
     .stage-box {
       background: var(--card);
       border: 1px solid var(--border);
@@ -184,9 +187,22 @@
     }
 
     .drop-case-anim {
-      font-size: 56px;
-      display: inline-block;
-      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      width: 96px;
+      height: 96px;
+      margin: 0 auto;
+      border-radius: 18px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+
+    .drop-case-anim img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
 
     .drop-case-anim.drop-in {
@@ -275,7 +291,6 @@
       margin-top: 2px;
     }
 
-    /* Інвентар + 7-денний вивід */
     .inv-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -393,7 +408,6 @@
       color: var(--gold);
     }
 
-    /* Модалка поповнення від 100 зірок */
     .modal-backdrop {
       display: none;
       position: fixed;
@@ -439,11 +453,11 @@
   </div>
 
   <div class="container">
-    <!-- ЕКРАН 1: КЕЙСИ -->
+    <!-- ЭКРАН 1: КЕЙСЫ -->
     <div id="screen-cases" class="screen active">
       <div id="stage-box" class="stage-box" style="display:none;">
-        <div id="stage-case-icon" class="drop-case-anim">🎁</div>
-        <div id="stage-status" style="font-weight:800; margin-top:6px; font-size:14px;">Відкриваємо кейс...</div>
+        <div id="stage-case-icon" class="drop-case-anim"><span class="fallback-glyph">🎁</span></div>
+        <div id="stage-status" style="font-weight:800; margin-top:6px; font-size:14px;">Открываем кейс...</div>
         <div class="roulette-wrap">
           <div class="roulette-pointer"></div>
           <div id="roulette-track" class="roulette-track"></div>
@@ -454,54 +468,54 @@
       <div id="cases-list"></div>
     </div>
 
-    <!-- ЕКРАН 2: АПГРЕЙДЕР -->
+    <!-- ЭКРАН 2: АПГРЕЙДЕР -->
     <div id="screen-upgrader" class="screen">
       <div class="profile-box">
         <div style="font-weight:800; font-size:15px; margin-bottom:8px;">⚡ АПГРЕЙДЕР NFT</div>
-        <label style="font-size:12px; color:var(--muted);">1. Обери NFT з інвентарю (не на виводі):</label>
+        <label style="font-size:12px; color:var(--muted);">1. Выберите NFT из инвентаря (не на выводе):</label>
         <select id="upg-source" onchange="updateUpgradePreview()" style="width:100%; margin:6px 0 12px; padding:10px; border-radius:11px; background:#0b0e17; color:#fff; border:1px solid var(--border);"></select>
 
-        <label style="font-size:12px; color:var(--muted);">2. Обери ціль дорожче:</label>
+        <label style="font-size:12px; color:var(--muted);">2. Выберите цель дороже:</label>
         <select id="upg-target" onchange="updateUpgradePreview()" style="width:100%; margin:6px 0 12px; padding:10px; border-radius:11px; background:#0b0e17; color:#fff; border:1px solid var(--border);"></select>
 
         <div id="upg-chance-box" style="font-size:13px; color:var(--gold); font-weight:700; margin-bottom:8px;">Шанс: —</div>
-        <button class="btn-gold" onclick="runUpgrade()">⚡ КРУТИТИ АПГРЕЙД</button>
+        <button class="btn-gold" onclick="runUpgrade()">⚡ КРУТИТЬ АПГРЕЙД</button>
         <div id="upg-result" style="margin-top:10px; font-size:13px; font-weight:700;"></div>
       </div>
     </div>
 
-    <!-- ЕКРАН 3: ПРОФІЛЬ ТА ІНВЕНТАР -->
+    <!-- ЭКРАН 3: ПРОФИЛЬ И ИНВЕНТАРЬ -->
     <div id="screen-profile" class="screen">
       <div class="profile-box">
-        <div style="font-weight:800; font-size:16px;" id="prof-name">Профіль</div>
+        <div style="font-weight:800; font-size:16px;" id="prof-name">Профиль</div>
         <div style="font-size:12px; color:var(--muted); margin-top:4px;">
-          Зірок на балансі: <b style="color:var(--gold);" id="prof-stars">0</b> •
-          Рефералів: <b id="prof-refs">0</b>
+          Звёзд на балансе: <b style="color:var(--gold);" id="prof-stars">0</b> •
+          Рефералов: <b id="prof-refs">0</b>
         </div>
-        <div style="font-size:11px; color:var(--muted); margin-top:8px;">Реферальне посилання:</div>
+        <div style="font-size:11px; color:var(--muted); margin-top:8px;">Реферальная ссылка:</div>
         <div id="prof-ref-link" style="font-size:11px; word-break:break-all; color:#93c5fd; margin-top:2px;"></div>
 
         <div class="promo-row">
-          <input id="promo-input" type="text" placeholder="Введи промокод (напр. VIP100)" />
-          <button class="btn-dark" onclick="applyPromo()">Застосувати</button>
+          <input id="promo-input" type="text" placeholder="Введите промокод (напр. VIP100)" />
+          <button class="btn-dark" onclick="applyPromo()">Применить</button>
         </div>
         <div id="promo-msg" style="font-size:12px; margin-top:6px;"></div>
       </div>
 
-      <div style="font-weight:800; font-size:14px; margin-bottom:8px;">👜 ІНВЕНТАР ПОДАРКІВ</div>
+      <div style="font-weight:800; font-size:14px; margin-bottom:8px;">👜 ИНВЕНТАРЬ ПОДАРКОВ</div>
       <div id="inventory-grid" class="inv-grid"></div>
     </div>
   </div>
 
-  <!-- МОДАЛКА ПОПОВНЕННЯ (ВІД 100 ЗІРОК) -->
+  <!-- МОДАЛКА ПОПОЛНЕНИЯ (ОТ 100 ЗВЁЗД) -->
   <div id="deposit-modal" class="modal-backdrop">
     <div class="modal-card">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <div style="font-weight:800; font-size:15px;">💎 Поповнення зірок</div>
+        <div style="font-weight:800; font-size:15px;">💎 Пополнение звёзд</div>
         <button class="btn-dark" onclick="closeDepositModal()">✕</button>
       </div>
       <div style="font-size:12px; color:var(--muted); margin-top:6px;">
-        Мінімальна сума поповнення: <b id="min-dep-label">100</b> ⭐
+        Минимальная сумма пополнения: <b id="min-dep-label">100</b> ⭐
       </div>
       <div class="pkg-grid">
         <button class="btn-gold" style="margin:0;" onclick="createStarsInvoice(100)">100 ⭐</button>
@@ -510,21 +524,21 @@
         <button class="btn-gold" style="margin:0;" onclick="createStarsInvoice(1000)">1000 ⭐</button>
       </div>
       <div class="promo-row">
-        <input id="custom-stars" type="number" min="100" placeholder="Своя сума (від 100)" />
-        <button class="btn-dark" onclick="payCustomStars()">Оплатити</button>
+        <input id="custom-stars" type="number" min="100" placeholder="Своя сумма (от 100)" />
+        <button class="btn-dark" onclick="payCustomStars()">Оплатить</button>
       </div>
     </div>
   </div>
 
   <div class="bottom-nav">
     <button class="nav-btn active" id="nav-cases" onclick="switchScreen('cases')">
-      <span>📦</span><span>Кейси</span>
+      <span>📦</span><span>Кейсы</span>
     </button>
     <button class="nav-btn" id="nav-upgrader" onclick="switchScreen('upgrader')">
       <span>⚡</span><span>Апгрейдер</span>
     </button>
     <button class="nav-btn" id="nav-profile" onclick="switchScreen('profile')">
-      <span>👑</span><span>Профіль</span>
+      <span>👑</span><span>Профиль</span>
     </button>
   </div>
 
@@ -584,12 +598,18 @@
       renderProfile();
     }
 
+    function caseArtHtml(c) {
+      const glyph = c.id === "nft_gold" ? "🐸" : "🎲";
+      const imgSrc = c.image || "";
+      if (!imgSrc) return `<span class="fallback-glyph">${glyph}</span>`;
+      return `<img src="${imgSrc}" alt="${c.title}" onerror="this.outerHTML='<span class=\'fallback-glyph\'>${glyph}</span>'" />`;
+    }
+
     function renderCases() {
       const wrap = document.getElementById("cases-list");
       wrap.innerHTML = "";
 
       for (const c of appState.cases) {
-        const icon = c.id === "nft_gold" ? "🐸" : "🎲";
         const dropsHtml = c.drops.slice(0, 9).map(d => `
           <div class="drop-item">
             <span class="e">${d.emoji || "⭐"}</span>
@@ -602,21 +622,21 @@
         card.className = "case-card";
         card.innerHTML = `
           <div class="case-top">
-            <div class="case-art">${icon}</div>
+            <div class="case-art">${caseArtHtml(c)}</div>
             <div>
               <h3 class="case-title">${c.title}</h3>
               <p class="case-desc">${c.subtitle}</p>
-              <span style="color:var(--gold); font-weight:800; font-size:13px;">Ціна: ${c.price} ⭐</span>
+              <span style="color:var(--gold); font-weight:800; font-size:13px;">Цена: ${c.price} ⭐</span>
             </div>
           </div>
-          <button class="btn-gold" onclick="openCase('${c.id}', '${icon}')">ВІДКРИТИ ЗА ${c.price} ⭐</button>
+          <button class="btn-gold" onclick="openCase('${c.id}')">ОТКРЫТЬ ЗА ${c.price} ⭐</button>
           <div class="drops-grid">${dropsHtml}</div>
         `;
         wrap.appendChild(card);
       }
     }
 
-    async function openCase(caseId, caseIcon) {
+    async function openCase(caseId) {
       if (isSpinning) return;
       isSpinning = true;
 
@@ -626,18 +646,17 @@
       const resEl = document.getElementById("stage-result");
       const track = document.getElementById("roulette-track");
 
+      const caseObj = appState.cases.find(x => x.id === caseId);
       stage.style.display = "block";
-      caseAnim.textContent = caseIcon;
+      caseAnim.innerHTML = caseObj ? caseArtHtml(caseObj) : `<span class="fallback-glyph">🎁</span>`;
       caseAnim.classList.remove("drop-in");
       void caseAnim.offsetWidth;
       caseAnim.classList.add("drop-in");
-      statusEl.textContent = "Кейс падає та відкривається...";
+      statusEl.textContent = "Кейс падает и открывается...";
       resEl.textContent = "";
 
-      const caseObj = appState.cases.find(x => x.id === caseId);
       const pool = (caseObj && caseObj.drops && caseObj.drops.length) ? caseObj.drops : [{ emoji: "⭐", name: "10 ЗВЕЗД", value: 10 }];
 
-      // Формуємо стрічку рулетки
       track.style.transition = "none";
       track.style.transform = "translateX(0px)";
       const tiles = [];
@@ -655,13 +674,13 @@
         });
         const data = await resp.json();
         if (!resp.ok) {
-          alert(data.error || "Помилка відкриття");
+          alert(data.error || "Ошибка открытия");
           isSpinning = false;
           return;
         }
 
         const winIndex = 22;
-        const tileWidth = 92; // 84px + 8px gap
+        const tileWidth = 92;
         const offset = -(winIndex * tileWidth) + 42;
         requestAnimationFrame(() => {
           track.style.transition = "transform 2.2s cubic-bezier(0.12, 0.85, 0.22, 1)";
@@ -671,17 +690,17 @@
         setTimeout(() => {
           appState = data.state;
           renderAll();
-          statusEl.textContent = "Дроп випав!";
+          statusEl.textContent = "Дроп выпал!";
           if (data.won.kind === "stars") {
-            resEl.textContent = `⭐ На баланс зараховано +${data.won.stars_added} зірок!`;
+            resEl.textContent = `⭐ На баланс зачислено +${data.won.stars_added} звёзд!`;
           } else {
-            resEl.textContent = `${data.won.emoji} Випав ${data.won.name} (${data.won.value} ⭐) — додано в інвентар!`;
+            resEl.textContent = `${data.won.emoji} Выпал ${data.won.name} (${data.won.value} ⭐) — добавлено в инвентарь!`;
           }
           isSpinning = false;
         }, 2300);
       } catch (e) {
         isSpinning = false;
-        alert("Мережева помилка");
+        alert("Сетевая ошибка");
       }
     }
 
@@ -693,7 +712,7 @@
       const available = appState.inventory.filter(x => x.status !== "withdrawing");
       srcSel.innerHTML = available.length
         ? available.map(x => `<option value="${x.uid}">${x.emoji} ${x.name} (${x.value} ⭐)</option>`).join("")
-        : `<option value="">Немає доступних NFT в інвентарі</option>`;
+        : `<option value="">Нет доступных NFT в инвентаре</option>`;
 
       tgtSel.innerHTML = appState.catalog
         .map(c => `<option value="${c.id}">${c.emoji} ${c.name} (${c.value} ⭐)</option>`)
@@ -711,11 +730,11 @@
       const src = appState.inventory.find(x => x.uid === srcUid);
       const tgt = appState.catalog.find(x => x.id === tgtId);
       if (!src || !tgt || tgt.value <= src.value) {
-        box.textContent = "Шанс: — (обери NFT та ціль дорожче)";
+        box.textContent = "Шанс: — (выберите NFT и цель дороже)";
         return;
       }
       const chance = Math.max(5.0, Math.min(85.0, (src.value / tgt.value) * 95.0)).toFixed(1);
-      box.textContent = `Шанс успіху: ${chance}%`;
+      box.textContent = `Шанс успеха: ${chance}%`;
     }
 
     async function runUpgrade() {
@@ -731,7 +750,7 @@
       const data = await res.json();
       if (!res.ok) {
         out.style.color = "#fca5a5";
-        out.textContent = data.error || "Помилка апгрейду";
+        out.textContent = data.error || "Ошибка апгрейда";
         return;
       }
 
@@ -739,10 +758,10 @@
       renderAll();
       if (data.success) {
         out.style.color = "#86efac";
-        out.textContent = `🔥 Успіх (${data.chance}%)! Отримано ${data.target.name}!`;
+        out.textContent = `🔥 Успех (${data.chance}%)! Получен ${data.target.name}!`;
       } else {
         out.style.color = "#fca5a5";
-        out.textContent = `💨 Невдача (${data.chance}%). Предмет згорів.`;
+        out.textContent = `💨 Неудача (${data.chance}%). Предмет сгорел.`;
       }
     }
 
@@ -756,7 +775,7 @@
 
       const grid = document.getElementById("inventory-grid");
       if (!appState.inventory.length) {
-        grid.innerHTML = `<div style="grid-column:span 2; color:var(--muted); font-size:12px;">Інвентар порожній. Відкрий кейс!</div>`;
+        grid.innerHTML = `<div style="grid-column:span 2; color:var(--muted); font-size:12px;">Инвентарь пуст. Откройте кейс!</div>`;
         return;
       }
 
@@ -765,7 +784,7 @@
         const isW = item.status === "withdrawing";
         const overlayHtml = isW
           ? `<div class="withdrawn-overlay">
-               <div class="withdrawn-badge">ВИВЕДЕНО</div>
+               <div class="withdrawn-badge">ВЫВЕДЕНО</div>
                <div class="timer-txt" data-until="${item.withdraw_until}">7д 00:00:00</div>
              </div>`
           : "";
@@ -777,8 +796,8 @@
             <div style="font-weight:700; font-size:12px;">${item.name}</div>
             <div style="color:var(--gold); font-size:11px; margin-top:2px;">${item.value} ⭐</div>
             <div class="inv-actions">
-              <button class="btn-dark" ${isW ? "disabled" : ""} onclick="sellItem('${item.uid}')">Продати ${sellVal}⭐</button>
-              <button class="btn-dark btn-danger" ${isW ? "disabled" : ""} onclick="withdrawItem('${item.uid}')">Вивід</button>
+              <button class="btn-dark" ${isW ? "disabled" : ""} onclick="sellItem('${item.uid}')">Продать ${sellVal}⭐</button>
+              <button class="btn-dark btn-danger" ${isW ? "disabled" : ""} onclick="withdrawItem('${item.uid}')">Вывод</button>
             </div>
           </div>
         `;
@@ -792,7 +811,7 @@
         body: JSON.stringify({ user_id: tgUser.id, item_uid: itemUid })
       });
       const data = await res.json();
-      if (!res.ok) return alert(data.error || "Не вдалося продати");
+      if (!res.ok) return alert(data.error || "Не удалось продать");
       appState = data.state;
       renderAll();
     }
@@ -804,7 +823,7 @@
         body: JSON.stringify({ user_id: tgUser.id, item_uid: itemUid })
       });
       const data = await res.json();
-      if (!res.ok) return alert(data.error || "Помилка виводу");
+      if (!res.ok) return alert(data.error || "Ошибка вывода");
       appState = data.state;
       renderAll();
     }
@@ -820,19 +839,19 @@
       const data = await res.json();
       if (!res.ok) {
         msg.style.color = "#fca5a5";
-        msg.textContent = data.error || "Помилка промокоду";
+        msg.textContent = data.error || "Ошибка промокода";
         return;
       }
       appState = data.state;
       renderAll();
       msg.style.color = "#86efac";
-      msg.textContent = `✅ Активовано! +${data.bonus} ⭐`;
+      msg.textContent = `✅ Активировано! +${data.bonus} ⭐`;
     }
 
     async function createStarsInvoice(amount) {
       const minDep = (appState && appState.user && appState.user.min_deposit) || 100;
       if (amount < minDep) {
-        alert(`Мінімальне поповнення — ${minDep} ⭐`);
+        alert(`Минимальное пополнение — ${minDep} ⭐`);
         return;
       }
       const res = await fetch("/api/create_invoice", {
@@ -842,7 +861,7 @@
       });
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || "Не вдалося створити рахунок");
+        alert(data.error || "Не удалось создать счёт");
         return;
       }
       closeDepositModal();
