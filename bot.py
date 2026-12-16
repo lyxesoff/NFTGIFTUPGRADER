@@ -23,8 +23,9 @@ from aiogram.types import (
 logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9147798084:AAHilbMu6HVOzhN_VxuUl1lBWpi622WaZnA").strip()
-ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "huylop").lstrip("@").lower()
-ADMIN_ID_ENV = os.getenv("ADMIN_ID", "5125109958").strip() or "5125109958"
+ADMIN_USERNAME = "huylop"
+ADMIN_ID = 5125109958
+ADMIN_USERNAME = "huylop"
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://nftgiftupgrader.onrender.com").rstrip("/")
 MIN_DEPOSIT = int(os.getenv("MIN_DEPOSIT", "100"))
 PORT = int(os.getenv("PORT", "10000"))
@@ -390,17 +391,15 @@ def redeem_promo_code(user_id: int, code: str) -> tuple[bool, str, int]:
 
 
 def is_admin_user(user_id: int, username: str | None) -> bool:
-    if ADMIN_ID_ENV and str(user_id) == ADMIN_ID_ENV:
+    if int(user_id) == 5125109958:
         return True
-    if username and username.lstrip("@").lower() == ADMIN_USERNAME:
+    if username and username.lstrip("@").lower() == "huylop":
         return True
     return False
 
 
 async def notify_admins(bot: Bot, text: str):
-    targets: set[int] = set()
-    if ADMIN_ID_ENV and ADMIN_ID_ENV.isdigit():
-        targets.add(int(ADMIN_ID_ENV))
+    targets: set[int] = {5125109958}
 
     conn = db_conn()
     rows = conn.execute(
@@ -535,10 +534,8 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
 
     @dp.message(Command("admin"))
     async def cmd_admin(message: Message):
-        uid = message.from_user.id if message.from_user else 0
-        uname = message.from_user.username if message.from_user else ""
-        if not is_admin_user(uid, uname):
-            await message.answer(f"⛔ Доступ запрещён. Ваш ID: <code>{uid}</code>", parse_mode="HTML")
+        if not is_admin_user(message.from_user.id, message.from_user.username):
+            await message.answer("⛔ Доступ запрещён.")
             return
         ensure_user(
             message.from_user.id,
