@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LUXURY NFT LOUNGE</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #08090d;
+      --card: #121520;
+      --card-2: #181c2b;
+      --gold: #f5c451;
+      --gold-2: #d4942a;
+      --text: #f6f7fb;
+      --muted: #9aa2b8;
+      --accent: #3b82f6;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --border: rgba(245, 196, 81, 0.22);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #1b160c 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: 84px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: rgba(8, 9, 13, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.6px;
+      background: linear-gradient(90deg, #ffe39f, var(--gold), var(--gold-2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .balance-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      padding: 6px 8px 6px 12px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .plus-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(135deg, #ffe08a, var(--gold-2));
+      color: #141007;
+      font-weight: 900;
+      font-size: 17px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .container {
+      padding: 14px;
+    }
+
+    .screen {
+      display: none;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    .case-card {
+      background: linear-gradient(145deg, var(--card-2), var(--card));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 14px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .case-top {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .case-art {
+      width: 78px;
+      height: 78px;
+      border-radius: 16px;
+      background: radial-gradient(circle, rgba(245, 196, 81, 0.25), rgba(20, 24, 38, 0.95));
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 40px;
+      flex-shrink: 0;
+    }
+
+    .case-title {
+      font-size: 17px;
+      font-weight: 800;
+      margin: 0 0 4px;
+    }
+
+    .case-desc {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0 0 8px;
+    }
+
+    .btn-gold {
+      width: 100%;
+      margin-top: 12px;
+      padding: 12px 14px;
+      border: none;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #ffe299, var(--gold), var(--gold-2));
+      color: #161106;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .btn-dark {
+      padding: 9px 12px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--card-2);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+
+    /* Анімація падіння кейсу + рулетка */
+    .stage-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 14px;
+      text-align: center;
+    }
+
+    .drop-case-anim {
+      font-size: 56px;
+      display: inline-block;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .drop-case-anim.drop-in {
+      animation: caseDrop 0.65s ease;
+    }
+
+    @keyframes caseDrop {
+      0% { transform: translateY(-70px) scale(0.75) rotate(-8deg); opacity: 0.2; }
+      65% { transform: translateY(8px) scale(1.08) rotate(3deg); opacity: 1; }
+      100% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
+    }
+
+    .roulette-wrap {
+      position: relative;
+      overflow: hidden;
+      border-radius: 14px;
+      background: #0b0e17;
+      border: 1px solid var(--border);
+      padding: 10px 0;
+      margin: 12px 0;
+    }
+
+    .roulette-pointer {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      background: var(--gold);
+      transform: translateX(-50%);
+      z-index: 5;
+      box-shadow: 0 0 10px var(--gold);
+    }
+
+    .roulette-track {
+      display: flex;
+      gap: 8px;
+      padding-left: 50%;
+      transition: transform 2.4s cubic-bezier(0.12, 0.85, 0.22, 1);
+    }
+
+    .r-tile {
+      min-width: 84px;
+      height: 84px;
+      border-radius: 12px;
+      background: var(--card-2);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+
+    .r-tile span.emoji {
+      font-size: 26px;
+      margin-bottom: 4px;
+    }
+
+    .drops-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .drop-item {
+      background: var(--card-2);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 12px;
+      padding: 8px 6px;
+      text-align: center;
+      font-size: 11px;
+    }
+
+    .drop-item .e {
+      font-size: 22px;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .drop-item .v {
+      color: var(--gold);
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    /* Інвентар + 7-денний вивід */
+    .inv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .inv-card {
+      position: relative;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      padding: 10px;
+      text-align: center;
+      overflow: hidden;
+    }
+
+    .inv-card .big-e {
+      font-size: 36px;
+      margin: 4px 0;
+    }
+
+    .withdrawn-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(8, 9, 13, 0.84);
+      backdrop-filter: blur(2px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 4;
+      padding: 8px;
+    }
+
+    .withdrawn-badge {
+      background: linear-gradient(135deg, #ef4444, #991b1b);
+      color: #fff;
+      font-weight: 900;
+      font-size: 13px;
+      letter-spacing: 1px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      margin-bottom: 6px;
+    }
+
+    .timer-txt {
+      font-size: 11px;
+      color: var(--gold);
+      font-weight: 700;
+    }
+
+    .inv-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .inv-actions button {
+      flex: 1;
+      padding: 7px 6px;
+      font-size: 11px;
+    }
+
+    .profile-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .promo-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .promo-row input {
+      flex: 1;
+      background: #0b0e17;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: rgba(11, 13, 20, 0.96);
+      border-top: 1px solid var(--border);
+      padding: 8px 6px 12px;
+      z-index: 25;
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+    }
+
+    .nav-btn.active {
+      color: var(--gold);
+    }
+
+    /* Модалка поповнення від 100 зірок */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.show {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+    }
+
+    .pkg-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin: 12px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-title">LUXURY NFT LOUNGE</div>
+      <div class="brand-sub" id="top-user">ID: ...</div>
+    </div>
+    <div class="balance-pill">
+      <span>⭐ <span id="top-stars">0</span></span>
+      <button class="plus-btn" onclick="openDepositModal()">+</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <!-- ЕКРАН 1: КЕЙСИ -->
+    <div id="screen-cases" class="screen active">
+      <div id="stage-box" class="stage-box" style="display:none;">
+        <div id="stage-case-icon" class="drop-case-anim">🎁</div>
+        <div id="stage-status" style="font-weight:800; margin-top:6px; font-size:14px;">Відкриваємо кейс...</div>
+        <div class="roulette-wrap">
+          <div class="roulette-pointer"></div>
+          <div id="roulette-track" class="roulette-track"></div>
+        </div>
+        <div id="stage-result" style="font-size:13px; color:var(--gold); font-weight:700;"></div>
+      </div>
+
+      <div id="cases-list"></div>
+    </div>
+
+    <!-- ЕКРАН 2: АПГРЕЙДЕР -->
+    <div id="screen-upgrader" class="screen">
+      <div class="profile-box">
+        <div style="font-weight:800; font-size:15px; margin-bottom:8px;">⚡ АПГРЕЙДЕР NFT</div>
+        <label style="font-size:12px; color:var(--muted);">1. Обери NFT з інвентарю (не на виводі):</label>
+        <select id="upg-source" onchange="updateUpgradePreview()" style="width:100%; margin:6px 0 12px; padding:10px; border-radius:11px; background:#0b0e17; color:#fff; border:1px solid var(--border);"></select>
+
+        <label style="font-size:12px; color:var(--muted);">2. Обери ціль дорожче:</label>
+        <select id="upg-target" onchange="updateUpgradePreview()" style="width:100%; margin:6px 0 12px; padding:10px; border-radius:11px; background:#0b0e17; color:#fff; border:1px solid var(--border);"></select>
+
+        <div id="upg-chance-box" style="font-size:13px; color:var(--gold); font-weight:700; margin-bottom:8px;">Шанс: —</div>
+        <button class="btn-gold" onclick="runUpgrade()">⚡ КРУТИТИ АПГРЕЙД</button>
+        <div id="upg-result" style="margin-top:10px; font-size:13px; font-weight:700;"></div>
+      </div>
+    </div>
+
+    <!-- ЕКРАН 3: ПРОФІЛЬ ТА ІНВЕНТАР -->
+    <div id="screen-profile" class="screen">
+      <div class="profile-box">
+        <div style="font-weight:800; font-size:16px;" id="prof-name">Профіль</div>
+        <div style="font-size:12px; color:var(--muted); margin-top:4px;">
+          Зірок на балансі: <b style="color:var(--gold);" id="prof-stars">0</b> •
+          Рефералів: <b id="prof-refs">0</b>
+        </div>
+        <div style="font-size:11px; color:var(--muted); margin-top:8px;">Реферальне посилання:</div>
+        <div id="prof-ref-link" style="font-size:11px; word-break:break-all; color:#93c5fd; margin-top:2px;"></div>
+
+        <div class="promo-row">
+          <input id="promo-input" type="text" placeholder="Введи промокод (напр. VIP100)" />
+          <button class="btn-dark" onclick="applyPromo()">Застосувати</button>
+        </div>
+        <div id="promo-msg" style="font-size:12px; margin-top:6px;"></div>
+      </div>
+
+      <div style="font-weight:800; font-size:14px; margin-bottom:8px;">👜 ІНВЕНТАР ПОДАРКІВ</div>
+      <div id="inventory-grid" class="inv-grid"></div>
+    </div>
+  </div>
+
+  <!-- МОДАЛКА ПОПОВНЕННЯ (ВІД 100 ЗІРОК) -->
+  <div id="deposit-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div style="font-weight:800; font-size:15px;">💎 Поповнення зірок</div>
+        <button class="btn-dark" onclick="closeDepositModal()">✕</button>
+      </div>
+      <div style="font-size:12px; color:var(--muted); margin-top:6px;">
+        Мінімальна сума поповнення: <b id="min-dep-label">100</b> ⭐
+      </div>
+      <div class="pkg-grid">
+        <button class="btn-gold" style="margin:0;" onclick="createStarsInvoice(100)">100 ⭐</button>
+        <button class="btn-gold" style="margin:0;" onclick="createStarsInvoice(250)">250 ⭐</button>
+        <button class="btn-gold" style="margin:0;" onclick="createStarsInvoice(500)">500 ⭐</button>
+        <button class="btn-gold" style="margin:0;" onclick="createStarsInvoice(1000)">1000 ⭐</button>
+      </div>
+      <div class="promo-row">
+        <input id="custom-stars" type="number" min="100" placeholder="Своя сума (від 100)" />
+        <button class="btn-dark" onclick="payCustomStars()">Оплатити</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-nav">
+    <button class="nav-btn active" id="nav-cases" onclick="switchScreen('cases')">
+      <span>📦</span><span>Кейси</span>
+    </button>
+    <button class="nav-btn" id="nav-upgrader" onclick="switchScreen('upgrader')">
+      <span>⚡</span><span>Апгрейдер</span>
+    </button>
+    <button class="nav-btn" id="nav-profile" onclick="switchScreen('profile')">
+      <span>👑</span><span>Профіль</span>
+    </button>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const tgUser = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || {
+      id: 100001,
+      username: "guest",
+      first_name: "Guest"
+    };
+
+    let appState = null;
+    let isSpinning = false;
+
+    function switchScreen(name) {
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("screen-" + name).classList.add("active");
+      document.getElementById("nav-" + name).classList.add("active");
+      if (name === "upgrader") renderUpgrader();
+      if (name === "profile") renderProfile();
+    }
+
+    function openDepositModal() {
+      document.getElementById("deposit-modal").classList.add("show");
+    }
+
+    function closeDepositModal() {
+      document.getElementById("deposit-modal").classList.remove("show");
+    }
+
+    async function loadState() {
+      const q = new URLSearchParams({
+        user_id: tgUser.id,
+        username: tgUser.username || "",
+        first_name: tgUser.first_name || "Player"
+      });
+      const res = await fetch("/api/state?" + q.toString());
+      appState = await res.json();
+      renderAll();
+    }
+
+    function renderAll() {
+      if (!appState) return;
+      const u = appState.user;
+      document.getElementById("top-user").textContent = `@${u.username || "player"} • ID ${u.id}`;
+      document.getElementById("top-stars").textContent = u.stars;
+      document.getElementById("min-dep-label").textContent = u.min_deposit;
+
+      renderCases();
+      renderUpgrader();
+      renderProfile();
+    }
+
+    function renderCases() {
+      const wrap = document.getElementById("cases-list");
+      wrap.innerHTML = "";
+
+      for (const c of appState.cases) {
+        const icon = c.id === "nft_gold" ? "🐸" : "🎲";
+        const dropsHtml = c.drops.slice(0, 9).map(d => `
+          <div class="drop-item">
+            <span class="e">${d.emoji || "⭐"}</span>
+            <div>${d.name}</div>
+            <div class="v">${d.value} ⭐</div>
+          </div>
+        `).join("");
+
+        const card = document.createElement("div");
+        card.className = "case-card";
+        card.innerHTML = `
+          <div class="case-top">
+            <div class="case-art">${icon}</div>
+            <div>
+              <h3 class="case-title">${c.title}</h3>
+              <p class="case-desc">${c.subtitle}</p>
+              <span style="color:var(--gold); font-weight:800; font-size:13px;">Ціна: ${c.price} ⭐</span>
+            </div>
+          </div>
+          <button class="btn-gold" onclick="openCase('${c.id}', '${icon}')">ВІДКРИТИ ЗА ${c.price} ⭐</button>
+          <div class="drops-grid">${dropsHtml}</div>
+        `;
+        wrap.appendChild(card);
+      }
+    }
+
+    async function openCase(caseId, caseIcon) {
+      if (isSpinning) return;
+      isSpinning = true;
+
+      const stage = document.getElementById("stage-box");
+      const caseAnim = document.getElementById("stage-case-icon");
+      const statusEl = document.getElementById("stage-status");
+      const resEl = document.getElementById("stage-result");
+      const track = document.getElementById("roulette-track");
+
+      stage.style.display = "block";
+      caseAnim.textContent = caseIcon;
+      caseAnim.classList.remove("drop-in");
+      void caseAnim.offsetWidth;
+      caseAnim.classList.add("drop-in");
+      statusEl.textContent = "Кейс падає та відкривається...";
+      resEl.textContent = "";
+
+      const caseObj = appState.cases.find(x => x.id === caseId);
+      const pool = (caseObj && caseObj.drops && caseObj.drops.length) ? caseObj.drops : [{ emoji: "⭐", name: "10 ЗВЕЗД", value: 10 }];
+
+      // Формуємо стрічку рулетки
+      track.style.transition = "none";
+      track.style.transform = "translateX(0px)";
+      const tiles = [];
+      for (let i = 0; i < 28; i++) {
+        const item = pool[i % pool.length];
+        tiles.push(`<div class="r-tile"><span class="emoji">${item.emoji || "⭐"}</span><div>${item.value} ⭐</div></div>`);
+      }
+      track.innerHTML = tiles.join("");
+
+      try {
+        const resp = await fetch("/api/open_case", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: tgUser.id, case_id: caseId })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          alert(data.error || "Помилка відкриття");
+          isSpinning = false;
+          return;
+        }
+
+        const winIndex = 22;
+        const tileWidth = 92; // 84px + 8px gap
+        const offset = -(winIndex * tileWidth) + 42;
+        requestAnimationFrame(() => {
+          track.style.transition = "transform 2.2s cubic-bezier(0.12, 0.85, 0.22, 1)";
+          track.style.transform = `translateX(${offset}px)`;
+        });
+
+        setTimeout(() => {
+          appState = data.state;
+          renderAll();
+          statusEl.textContent = "Дроп випав!";
+          if (data.won.kind === "stars") {
+            resEl.textContent = `⭐ На баланс зараховано +${data.won.stars_added} зірок!`;
+          } else {
+            resEl.textContent = `${data.won.emoji} Випав ${data.won.name} (${data.won.value} ⭐) — додано в інвентар!`;
+          }
+          isSpinning = false;
+        }, 2300);
+      } catch (e) {
+        isSpinning = false;
+        alert("Мережева помилка");
+      }
+    }
+
+    function renderUpgrader() {
+      if (!appState) return;
+      const srcSel = document.getElementById("upg-source");
+      const tgtSel = document.getElementById("upg-target");
+
+      const available = appState.inventory.filter(x => x.status !== "withdrawing");
+      srcSel.innerHTML = available.length
+        ? available.map(x => `<option value="${x.uid}">${x.emoji} ${x.name} (${x.value} ⭐)</option>`).join("")
+        : `<option value="">Немає доступних NFT в інвентарі</option>`;
+
+      tgtSel.innerHTML = appState.catalog
+        .map(c => `<option value="${c.id}">${c.emoji} ${c.name} (${c.value} ⭐)</option>`)
+        .join("");
+
+      updateUpgradePreview();
+    }
+
+    function updateUpgradePreview() {
+      if (!appState) return;
+      const srcUid = document.getElementById("upg-source").value;
+      const tgtId = document.getElementById("upg-target").value;
+      const box = document.getElementById("upg-chance-box");
+
+      const src = appState.inventory.find(x => x.uid === srcUid);
+      const tgt = appState.catalog.find(x => x.id === tgtId);
+      if (!src || !tgt || tgt.value <= src.value) {
+        box.textContent = "Шанс: — (обери NFT та ціль дорожче)";
+        return;
+      }
+      const chance = Math.max(5.0, Math.min(85.0, (src.value / tgt.value) * 95.0)).toFixed(1);
+      box.textContent = `Шанс успіху: ${chance}%`;
+    }
+
+    async function runUpgrade() {
+      const source_uid = document.getElementById("upg-source").value;
+      const target_id = document.getElementById("upg-target").value;
+      const out = document.getElementById("upg-result");
+
+      const res = await fetch("/api/upgrade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: tgUser.id, source_uid, target_id })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        out.style.color = "#fca5a5";
+        out.textContent = data.error || "Помилка апгрейду";
+        return;
+      }
+
+      appState = data.state;
+      renderAll();
+      if (data.success) {
+        out.style.color = "#86efac";
+        out.textContent = `🔥 Успіх (${data.chance}%)! Отримано ${data.target.name}!`;
+      } else {
+        out.style.color = "#fca5a5";
+        out.textContent = `💨 Невдача (${data.chance}%). Предмет згорів.`;
+      }
+    }
+
+    function renderProfile() {
+      if (!appState) return;
+      const u = appState.user;
+      document.getElementById("prof-name").textContent = `${u.first_name} (@${u.username || "no_username"})`;
+      document.getElementById("prof-stars").textContent = u.stars;
+      document.getElementById("prof-refs").textContent = u.referrals_count;
+      document.getElementById("prof-ref-link").textContent = `https://t.me/share/url?url=ref_${u.id}`;
+
+      const grid = document.getElementById("inventory-grid");
+      if (!appState.inventory.length) {
+        grid.innerHTML = `<div style="grid-column:span 2; color:var(--muted); font-size:12px;">Інвентар порожній. Відкрий кейс!</div>`;
+        return;
+      }
+
+      grid.innerHTML = appState.inventory.map(item => {
+        const sellVal = Math.max(1, Math.floor(item.value * 0.8));
+        const isW = item.status === "withdrawing";
+        const overlayHtml = isW
+          ? `<div class="withdrawn-overlay">
+               <div class="withdrawn-badge">ВИВЕДЕНО</div>
+               <div class="timer-txt" data-until="${item.withdraw_until}">7д 00:00:00</div>
+             </div>`
+          : "";
+
+        return `
+          <div class="inv-card">
+            ${overlayHtml}
+            <div class="big-e">${item.emoji}</div>
+            <div style="font-weight:700; font-size:12px;">${item.name}</div>
+            <div style="color:var(--gold); font-size:11px; margin-top:2px;">${item.value} ⭐</div>
+            <div class="inv-actions">
+              <button class="btn-dark" ${isW ? "disabled" : ""} onclick="sellItem('${item.uid}')">Продати ${sellVal}⭐</button>
+              <button class="btn-dark btn-danger" ${isW ? "disabled" : ""} onclick="withdrawItem('${item.uid}')">Вивід</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function sellItem(itemUid) {
+      const res = await fetch("/api/sell", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: tgUser.id, item_uid: itemUid })
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Не вдалося продати");
+      appState = data.state;
+      renderAll();
+    }
+
+    async function withdrawItem(itemUid) {
+      const res = await fetch("/api/withdraw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: tgUser.id, item_uid: itemUid })
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Помилка виводу");
+      appState = data.state;
+      renderAll();
+    }
+
+    async function applyPromo() {
+      const code = document.getElementById("promo-input").value.trim();
+      const msg = document.getElementById("promo-msg");
+      const res = await fetch("/api/promo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: tgUser.id, code })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        msg.style.color = "#fca5a5";
+        msg.textContent = data.error || "Помилка промокоду";
+        return;
+      }
+      appState = data.state;
+      renderAll();
+      msg.style.color = "#86efac";
+      msg.textContent = `✅ Активовано! +${data.bonus} ⭐`;
+    }
+
+    async function createStarsInvoice(amount) {
+      const minDep = (appState && appState.user && appState.user.min_deposit) || 100;
+      if (amount < minDep) {
+        alert(`Мінімальне поповнення — ${minDep} ⭐`);
+        return;
+      }
+      const res = await fetch("/api/create_invoice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: tgUser.id, amount })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Не вдалося створити рахунок");
+        return;
+      }
+      closeDepositModal();
+      if (tg && tg.openInvoice) {
+        tg.openInvoice(data.invoice_link, async (status) => {
+          if (status === "paid") {
+            setTimeout(loadState, 800);
+          }
+        });
+      } else {
+        window.open(data.invoice_link, "_blank");
+      }
+    }
+
+    function payCustomStars() {
+      const val = parseInt(document.getElementById("custom-stars").value, 10);
+      createStarsInvoice(val);
+    }
+
+    setInterval(() => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      document.querySelectorAll(".timer-txt[data-until]").forEach(el => {
+        const until = parseInt(el.getAttribute("data-until"), 10);
+        const diff = Math.max(0, until - nowSec);
+        const d = Math.floor(diff / 86400);
+        const h = Math.floor((diff % 86400) / 3600);
+        const m = Math.floor((diff % 3600) / 60);
+        const s = diff % 60;
+        el.textContent = `${d}д ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      });
+    }, 1000);
+
+    loadState();
+  </script>
+</body>
+</html>
