@@ -58,6 +58,7 @@ PROMO_CODES: dict[str, int] = {
 
 NFT_CATALOG: dict[str, dict] = {
     "ring": {"id": "ring", "name": "RING", "value": 150, "rarity": "Epic", "emoji": "💍"},
+    "diamond": {"id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎"},
     "vice_cream": {"id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦"},
     "mirage_lamp": {"id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮"},
     "easter_egg": {"id": "easter_egg", "name": "EASTER EGG", "value": 529, "rarity": "Rare", "emoji": "🥚"},
@@ -93,11 +94,11 @@ CASES: dict[str, dict] = {
     "nft_gold": {
         "id": "nft_gold",
         "title": "NFT CASE",
-        "subtitle": "Золотой кейс подарков • без алмаза",
+        "subtitle": "Золотой кейс • без выдачи NFT",
         "price": 300,
         "badge": "300 ⭐",
         "image": "/assets/casenft.jpg",
-        "force_cheapest": True,
+        "no_nft": True,
         "pool": list(NFT_CATALOG.keys()),
     },
     "random_box": {
@@ -481,7 +482,6 @@ async def send_admin_panel(message: Message):
 
 
 async def register_bot_handlers(dp: Dispatcher, bot: Bot):
-    # Обробник /admin реєструємо першим і напряму на dp, щоб його нічого не перекривало
     @dp.message(Command("admin"))
     async def cmd_admin(message: Message):
         await send_admin_panel(message)
@@ -489,7 +489,6 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
     @dp.message.outer_middleware()
     async def maintenance_msg_mw(handler, event, data):
         if isinstance(event, Message) and event.from_user:
-            # Команда /admin завжди проходить до хендлера
             if (event.text or "").strip().lower().startswith("/admin"):
                 return await handler(event, data)
             if is_maintenance_on() and not is_admin_user(event.from_user.id, event.from_user.username):
@@ -902,34 +901,19 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
     conn = db_conn()
     conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (price, user_id))
 
-    if case_id == "nft_gold" and case.get("force_cheapest"):
-        cheapest = min(NFT_CATALOG.values(), key=lambda x: x["value"])
-        item_uid = f"nft_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
-        conn.execute(
-            """
-            INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'stored')
-            """,
-            (
-                item_uid,
-                user_id,
-                cheapest["id"],
-                cheapest["name"],
-                cheapest["value"],
-                cheapest["rarity"],
-                cheapest["emoji"],
-            ),
-        )
+    if case_id == "nft_gold":
+        # Из NFT кейса выдаём всё кроме NFT (в данном случае звёзды)
+        reward_stars = 10
+        conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (reward_stars, user_id))
         conn.commit()
         conn.close()
         won = {
-            "kind": "nft",
-            "uid": item_uid,
-            "id": cheapest["id"],
-            "name": cheapest["name"],
-            "value": cheapest["value"],
-            "rarity": cheapest["rarity"],
-            "emoji": cheapest["emoji"],
+            "kind": "stars",
+            "id": "stars_10",
+            "name": "10 ЗВЕЗД",
+            "value": reward_stars,
+            "stars_added": reward_stars,
+            "emoji": "⭐",
         }
     elif case_id == "random_box":
         pool = case.get("pool") or []
@@ -1101,8 +1085,6 @@ async def handle_api_withdraw(request: web.Request) -> web.Response:
     return web.json_response({"withdraw_until": until, "state": build_app_state(user_id)})
 
 
-
-
 async def handle_api_upgrade_items(request: web.Request) -> web.Response:
     try:
         user_id = int(request.query.get("user_id", "0"))
@@ -1121,6 +1103,7 @@ async def handle_api_upgrade_items(request: web.Request) -> web.Response:
             "panel": "#0b192c",
         },
     })
+
 
 async def handle_api_promo(request: web.Request) -> web.Response:
     data = await request.json()
