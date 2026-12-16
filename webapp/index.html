@@ -1,9 +1,12 @@
-from pathlib import Path
-
-html = Path("webapp_clean_index.html").read_text(encoding="utf-8")
-
-# Replace CSS styles for blue color scheme + rich profile and circular upgrader UI matching the reference screenshots
-new_styles = """    :root {
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Case Lounge</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
       --bg: #071120;
       --bg-2: #0c1a30;
       --card: rgba(15, 27, 48, 0.94);
@@ -386,7 +389,7 @@ new_styles = """    :root {
       font-weight: 800;
     }
 
-    /* Upgrader view (blue palette, layout inspired by screenshot 3) */
+    /* Upgrader view */
     .upg-top-pair {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -528,7 +531,7 @@ new_styles = """    :root {
       color: #fff;
     }
 
-    /* Profile view (blue palette, layout inspired by screenshot 2) */
+    /* Profile view */
     .prof-hero-card {
       background:
         radial-gradient(circle at 82% 24%, rgba(59, 130, 246, 0.28), transparent 52%),
@@ -776,65 +779,63 @@ new_styles = """    :root {
     }
 
     .nav-item.active { color: #60a5fa; }
-    .nav-ico { font-size: 17px; line-height: 1; }"""
+    .nav-ico { font-size: 17px; line-height: 1; }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast hidden"></div>
 
-old_style_block_start = html.index("    :root {")
-old_style_block_end = html.index("  </style>")
-html = html[:old_style_block_start] + new_styles + "\n" + html[old_style_block_end:]
+  <header class="topbar">
+    <div class="app-title">CASE LOUNGE</div>
+    <div class="balance-box">
+      <span>⭐</span>
+      <span id="balanceVal">0</span>
+      <button id="topPlusBtn" class="top-plus" title="Пополнить">+</button>
+    </div>
+  </header>
 
-# Replace TAB 2 (UPGRADE) and TAB 3 (PROFILE) markup with rich layout in blue theme
-old_upgrade_and_profile = """    <!-- TAB 2: UPGRADE -->
-    <section id="tabUpgrade" class="hidden">
-      <div class="panel">
-        <div style="font-weight:800;font-size:15px;margin-bottom:8px;">⚡ Апгрейдер</div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">
-          Выбери предмет из инвентаря и цель дороже текущего.
+  <div id="maintScreen" class="wrap hidden">
+    <div class="maint-card">
+      <h2>🛠 Техработы</h2>
+      <p id="maintMsg">упс извините в програме проходят тех роботи</p>
+    </div>
+  </div>
+
+  <main id="mainApp" class="wrap">
+    <!-- TAB 1: CASES -->
+    <section id="tabCases">
+      <div id="casesListView" class="cases-grid"></div>
+
+      <div id="caseDetailView" class="hidden">
+        <div class="back-row">
+          <button id="backToCasesBtn" class="back-btn">← К кейсам</button>
+          <div id="detailCaseTitle" class="selected-case-name"></div>
         </div>
-        <div class="row-form">
-          <select id="upgSourceSelect"></select>
-          <select id="upgTargetSelect"></select>
+
+        <div id="detailCaseHero" class="case-hero"></div>
+
+        <div class="spinner-box">
+          <div class="arrow-top"></div>
+          <div class="center-hairline"></div>
+          <div id="spinnerTrack" class="spinner-track"></div>
+          <div class="arrow-bottom"></div>
         </div>
-        <div style="margin-top:10px;font-size:13px;">
-          Шанс: <b id="upgChanceText" style="color:#60a5fa;">0%</b>
+
+        <div class="x-bar">
+          <button class="x-btn active" data-mult="1">x1</button>
+          <button class="x-btn" data-mult="2">x2</button>
+          <button class="x-btn" data-mult="5">x5</button>
+          <button class="x-btn" data-mult="10">x10</button>
         </div>
-        <button id="upgRunBtn" class="btn" style="width:100%;margin-top:10px;padding:11px;">
-          Запустить апгрейд
-        </button>
+
+        <button id="openCaseBtn" class="spin-cta">ОТКРЫТЬ ЗА 0 ⭐</button>
+
+        <div class="inside-heading">Что внутри</div>
+        <div id="insideDropsGrid" class="inside-grid"></div>
       </div>
     </section>
 
-    <!-- TAB 3: PROFILE -->
-    <section id="tabProfile" class="hidden">
-      <div class="panel">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div>
-            <div id="profName" style="font-size:16px;font-weight:800;">Player</div>
-            <div id="profId" style="font-size:12px;color:var(--muted);">ID: 0</div>
-          </div>
-          <div style="text-align:right;">
-            <div style="font-size:11px;color:var(--muted);">Баланс</div>
-            <div id="profStars" style="font-size:17px;font-weight:900;color:var(--gold);">0 ⭐</div>
-          </div>
-        </div>
-
-        <div class="row-form" style="margin-top:12px;">
-          <input id="depositAmountInput" type="number" min="100" step="10" placeholder="Сумма пополнения (⭐)" />
-          <button id="depositBtn" class="btn btn-green">Пополнить</button>
-        </div>
-
-        <div class="row-form">
-          <input id="promoInput" type="text" placeholder="Ввести промокод" />
-          <button id="promoBtn" class="btn">Активировать</button>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div style="font-weight:800;font-size:14px;">🎒 Инвентарь</div>
-        <div id="inventoryGrid" class="inv-grid"></div>
-      </div>
-    </section>"""
-
-new_upgrade_and_profile = """    <!-- TAB 2: UPGRADE -->
+    <!-- TAB 2: UPGRADE -->
     <section id="tabUpgrade" class="hidden">
       <div class="upg-top-pair">
         <div id="upgSourceCard" class="upg-box-card">
@@ -963,25 +964,110 @@ new_upgrade_and_profile = """    <!-- TAB 2: UPGRADE -->
         <div style="font-weight:800;font-size:14px;">🎒 Инвентарь (<span id="profInvCount">0</span>)</div>
         <div id="inventoryGrid" class="inv-grid"></div>
       </div>
-    </section>"""
+    </section>
+  </main>
 
-assert old_upgrade_and_profile in html, "old_upgrade_and_profile block not found"
-html = html.replace(old_upgrade_and_profile, new_upgrade_and_profile, 1)
+  <!-- WIN MODAL -->
+  <div id="winModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div style="font-size:16px;font-weight:900;">🎉 Выбито</div>
+      <div id="winItemsPreview" class="win-items-preview"></div>
+      <button id="closeWinModalBtn" class="btn" style="width:100%;">Забрать</button>
+    </div>
+  </div>
 
-# Update JS functions to populate profile avatar, handle, referrals, ring %, quick deposit, daily spin, and upgrader cards
-old_js_tail = """    function renderTopBalance() {
-      const stars = Number((state.user && state.user.stars) || 0);
-      $("balanceVal").textContent = stars.toLocaleString("ru-RU");
-      $("profStars").textContent = `${stars.toLocaleString("ru-RU")} ⭐`;
-      $("profName").textContent = (state.user && state.user.first_name) || FIRST_NAME || "Player";
-      $("profId").textContent = `ID: ${USER_ID || 0}`;
-      const minDep = Number((state.user && state.user.min_deposit) || 100);
-      if (!$("depositAmountInput").value) {
-        $("depositAmountInput").value = String(minDep);
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-tab="tabCases">
+      <span class="nav-ico">📦</span>
+      <span>Кейсы</span>
+    </button>
+    <button class="nav-item" data-tab="tabUpgrade">
+      <span class="nav-ico">⚡</span>
+      <span>Апгрейдер</span>
+    </button>
+    <button class="nav-item" data-tab="tabProfile">
+      <span class="nav-ico">👤</span>
+      <span>Профиль</span>
+    </button>
+  </nav>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const tgUser = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || null;
+    const urlParams = new URLSearchParams(window.location.search);
+    const USER_ID = Number((tgUser && tgUser.id) || urlParams.get("user_id") || 0);
+    const USERNAME = (tgUser && tgUser.username) || urlParams.get("username") || "";
+    const FIRST_NAME = (tgUser && tgUser.first_name) || urlParams.get("first_name") || "Player";
+
+    let state = {
+      user: { id: USER_ID, username: USERNAME, first_name: FIRST_NAME, stars: 0, min_deposit: 100 },
+      cases: [],
+      inventory: [],
+      catalog: []
+    };
+    let selectedCaseId = null;
+    let multiplier = 1;
+    let isSpinning = false;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add("hidden"), 2400);
+    }
+
+    async function apiGetState() {
+      const q = new URLSearchParams({
+        user_id: String(USER_ID || 0),
+        username: USERNAME,
+        first_name: FIRST_NAME
+      });
+      const res = await fetch(`/api/state?${q.toString()}`);
+      const data = await res.json();
+      if (res.status === 503 || data.maintenance) {
+        $("maintScreen").classList.remove("hidden");
+        $("mainApp").classList.add("hidden");
+        $("maintMsg").textContent = data.error || "упс извините в програме проходят тех роботи";
+        return;
       }
-    }"""
+      $("maintScreen").classList.add("hidden");
+      $("mainApp").classList.remove("hidden");
+      if (res.ok) {
+        state = data;
+        if (!selectedCaseId && state.cases.length > 0) {
+          selectedCaseId = state.cases[0].id;
+        }
+        renderAll();
+      }
+    }
 
-new_js_tail = """    function renderTopBalance() {
+    async function apiPost(url, payload) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: USER_ID, ...payload })
+      });
+      const data = await res.json();
+      if (res.status === 503 || data.maintenance) {
+        $("maintScreen").classList.remove("hidden");
+        $("mainApp").classList.add("hidden");
+        throw new Error(data.error || "упс извините в програме проходят тех роботи");
+      }
+      if (!res.ok) {
+        throw new Error(data.error || "Ошибка запроса");
+      }
+      return data;
+    }
+
+    function renderTopBalance() {
       const stars = Number((state.user && state.user.stars) || 0);
       const refs = Number((state.user && state.user.referrals_count) || 0);
       const dispName = (state.user && state.user.first_name) || FIRST_NAME || "Player";
@@ -1001,21 +1087,218 @@ new_js_tail = """    function renderTopBalance() {
       if (!$("depositAmountInput").value) {
         $("depositAmountInput").value = String(minDep);
       }
-    }"""
+    }
 
-assert old_js_tail in html, "old_js_tail not found"
-html = html.replace(old_js_tail, new_js_tail, 1)
-
-old_inv_and_upg = """    function renderInventory() {
-      const grid = $("inventoryGrid");
+    function renderCasesGrid() {
+      const grid = $("casesListView");
       grid.innerHTML = "";
-      const items = state.inventory || [];
-      if (!items.length) {
-        grid.innerHTML = `<div style="color:var(--muted);font-size:12px;grid-column:1/-1;">Пока пусто</div>`;
-        return;
-      }"""
+      (state.cases || []).forEach((c, idx) => {
+        const card = document.createElement("div");
+        card.className = "case-tile";
+        card.onclick = () => openCaseDetail(c.id);
 
-new_inv_and_upg = """    function renderInventory() {
+        const thumb = document.createElement("div");
+        thumb.className = "case-thumb";
+
+        const fallbackEmoji = idx === 0 ? "🎁" : "🎲";
+        const defaultAsset = idx === 0 ? "/assets/casenft.png" : "/assets/caserandom.png";
+        const imgSrc = c.image || defaultAsset;
+        if (imgSrc) {
+          const img = document.createElement("img");
+          img.src = imgSrc;
+          img.alt = c.title || "Case";
+          img.onerror = () => {
+            img.remove();
+            const fb = document.createElement("div");
+            fb.className = "case-emoji-fallback";
+            fb.textContent = fallbackEmoji;
+            thumb.appendChild(fb);
+          };
+          thumb.appendChild(img);
+        } else {
+          const fb = document.createElement("div");
+          fb.className = "case-emoji-fallback";
+          fb.textContent = fallbackEmoji;
+          thumb.appendChild(fb);
+        }
+
+        const label = document.createElement("div");
+        label.className = "case-label";
+        label.textContent = c.title || `CASE ${idx + 1}`;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "case-price-pill";
+        btn.textContent = `${Number(c.price || 0)} ⭐`;
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          openCaseDetail(c.id);
+        };
+
+        card.appendChild(thumb);
+        card.appendChild(label);
+        card.appendChild(btn);
+        grid.appendChild(card);
+      });
+    }
+
+    function getSelectedCase() {
+      return (state.cases || []).find((c) => c.id === selectedCaseId) || (state.cases && state.cases[0]) || null;
+    }
+
+    function renderInsideDrops(c) {
+      const wrap = $("insideDropsGrid");
+      wrap.innerHTML = "";
+      if (!c || !Array.isArray(c.drops)) return;
+      c.drops.forEach((item) => {
+        const el = document.createElement("div");
+        el.className = "inside-item";
+        el.innerHTML = `
+          <div class="inside-emoji">${item.emoji || "🎁"}</div>
+          <div class="inside-name">${item.name || "ITEM"}</div>
+          <div class="inside-val">${Number(item.value || 0)} ⭐</div>
+        `;
+        wrap.appendChild(el);
+      });
+    }
+
+    function buildSpinnerTape(c, winners = []) {
+      const track = $("spinnerTrack");
+      track.style.transition = "none";
+      track.style.transform = "translateX(0px)";
+      track.innerHTML = "";
+
+      const pool = (c && Array.isArray(c.drops) && c.drops.length > 0)
+        ? c.drops
+        : [{ name: "ITEM", value: 10, emoji: "🎁" }];
+
+      const totalSlots = 36;
+      const winIndex = 28;
+      const primaryWinner = winners[0] || null;
+
+      for (let i = 0; i < totalSlots; i++) {
+        const src = (i === winIndex && primaryWinner)
+          ? primaryWinner
+          : pool[Math.floor(Math.random() * pool.length)];
+
+        const slot = document.createElement("div");
+        slot.className = "slot-card";
+        slot.innerHTML = `
+          <div class="slot-emoji">${src.emoji || "🎁"}</div>
+          <div class="slot-name">${src.name || "ITEM"}</div>
+          <div class="slot-val">${Number(src.value || 0)} ⭐</div>
+        `;
+        track.appendChild(slot);
+      }
+
+      return winIndex;
+    }
+
+    function openCaseDetail(caseId) {
+      selectedCaseId = caseId;
+      const c = getSelectedCase();
+      if (!c) return;
+
+      $("casesListView").classList.add("hidden");
+      $("caseDetailView").classList.remove("hidden");
+      $("detailCaseTitle").textContent = c.title || "CASE";
+
+      const hero = $("detailCaseHero");
+      hero.innerHTML = "";
+      if (c.image) {
+        const img = document.createElement("img");
+        img.src = c.image;
+        img.alt = c.title || "Case";
+        img.onerror = () => {
+          img.remove();
+          hero.innerHTML = `<div class="hero-emoji">🎁</div>`;
+        };
+        hero.appendChild(img);
+      } else {
+        hero.innerHTML = `<div class="hero-emoji">🎁</div>`;
+      }
+
+      updateOpenButtonText();
+      renderInsideDrops(c);
+      buildSpinnerTape(c);
+    }
+
+    function updateOpenButtonText() {
+      const c = getSelectedCase();
+      if (!c) return;
+      const totalCost = Number(c.price || 0) * multiplier;
+      $("openCaseBtn").textContent = `ОТКРЫТЬ ЗА ${totalCost} ⭐`;
+    }
+
+    async function spinCase() {
+      if (isSpinning) return;
+      const c = getSelectedCase();
+      if (!c) return;
+      if (!USER_ID) {
+        showToast("Открой через Telegram");
+        return;
+      }
+
+      const totalCost = Number(c.price || 0) * multiplier;
+      if (Number(state.user.stars || 0) < totalCost) {
+        showToast("Недостаточно ⭐");
+        return;
+      }
+
+      isSpinning = true;
+      $("openCaseBtn").disabled = true;
+
+      try {
+        const wonList = [];
+        for (let i = 0; i < multiplier; i++) {
+          const data = await apiPost("/api/open_case", { case_id: c.id });
+          if (data.won) wonList.push(data.won);
+          if (data.state) state = data.state;
+        }
+
+        const winIndex = buildSpinnerTape(c, wonList);
+        const slotStep = 102;
+        const boxWidth = $("spinnerTrack").parentElement.clientWidth || 320;
+        const targetOffset = Math.max(0, (winIndex * slotStep) - (boxWidth / 2) + 46);
+
+        requestAnimationFrame(() => {
+          const track = $("spinnerTrack");
+          track.style.transition = "transform 2.4s cubic-bezier(0.12, 0.84, 0.22, 1)";
+          track.style.transform = `translateX(-${targetOffset}px)`;
+        });
+
+        setTimeout(() => {
+          renderTopBalance();
+          renderInventory();
+          renderUpgradeControls();
+          showWinModal(wonList);
+          isSpinning = false;
+          $("openCaseBtn").disabled = false;
+        }, 2500);
+      } catch (err) {
+        showToast(err.message || "Ошибка открытия");
+        isSpinning = false;
+        $("openCaseBtn").disabled = false;
+      }
+    }
+
+    function showWinModal(wonList) {
+      const box = $("winItemsPreview");
+      box.innerHTML = "";
+      (wonList || []).forEach((item) => {
+        const chip = document.createElement("div");
+        chip.className = "win-chip";
+        chip.innerHTML = `
+          <div style="font-size:28px;">${item.emoji || "🎁"}</div>
+          <div style="font-size:11px;font-weight:800;margin-top:4px;">${item.name || "ITEM"}</div>
+          <div style="font-size:11px;font-weight:800;color:var(--gold);">${Number(item.value || 0)} ⭐</div>
+        `;
+        box.appendChild(chip);
+      });
+      $("winModal").classList.remove("hidden");
+    }
+
+    function renderInventory() {
       const grid = $("inventoryGrid");
       grid.innerHTML = "";
       const items = state.inventory || [];
@@ -1024,29 +1307,71 @@ new_inv_and_upg = """    function renderInventory() {
       if (!items.length) {
         grid.innerHTML = `<div style="color:var(--muted);font-size:12px;grid-column:1/-1;">Пока пусто</div>`;
         return;
-      }"""
-
-assert old_inv_and_upg in html, "old_inv_and_upg not found"
-html = html.replace(old_inv_and_upg, new_inv_and_upg, 1)
-
-old_upg_fn = """    function updateUpgradeChance() {
-      const srcOpt = $("upgSourceSelect").selectedOptions[0];
-      const tgtOpt = $("upgTargetSelect").selectedOptions[0];
-      if (!srcOpt || !tgtOpt || !srcOpt.value || !tgtOpt.value) {
-        $("upgChanceText").textContent = "0%";
-        return;
       }
-      const sVal = Number(srcOpt.dataset.val || 0);
-      const tVal = Number(tgtOpt.dataset.val || 0);
-      if (tVal <= sVal || sVal <= 0) {
-        $("upgChanceText").textContent = "0%";
-        return;
-      }
-      const ch = Math.round(Math.max(5, Math.min(85, (sVal / tVal) * 95)) * 10) / 10;
-      $("upgChanceText").textContent = `${ch}%`;
-    }"""
+      items.forEach((it) => {
+        const card = document.createElement("div");
+        card.className = "inv-card";
+        const isHold = it.status === "withdrawing";
+        card.innerHTML = `
+          <div style="font-size:30px;">${it.emoji || "🎁"}</div>
+          <div style="font-size:12px;font-weight:800;margin-top:4px;">${it.name}</div>
+          <div style="font-size:11px;color:var(--gold);font-weight:800;">${it.value} ⭐</div>
+          <div style="font-size:10px;color:${isHold ? "#fbbf24" : "#94a3b8"};margin-top:2px;">
+            ${isHold ? "На выводе (7д)" : "В инвентаре"}
+          </div>
+          <div class="inv-btns">
+            <button class="btn btn-amber" ${isHold ? "disabled" : ""} data-sell="${it.uid}">Продать</button>
+            <button class="btn btn-green" ${isHold ? "disabled" : ""} data-wd="${it.uid}">Вывод</button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
 
-new_upg_fn = """    function updateUpgradeChance() {
+      grid.querySelectorAll("[data-sell]").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const res = await apiPost("/api/sell", { item_uid: btn.dataset.sell });
+            state = res.state;
+            renderAll();
+            showToast(`Продано за +${res.sold_stars} ⭐`);
+          } catch (e) {
+            showToast(e.message);
+          }
+        };
+      });
+
+      grid.querySelectorAll("[data-wd]").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const res = await apiPost("/api/withdraw", { item_uid: btn.dataset.wd });
+            state = res.state;
+            renderAll();
+            showToast("Отправлено на вывод (7 дней)");
+          } catch (e) {
+            showToast(e.message);
+          }
+        };
+      });
+    }
+
+    function renderUpgradeControls() {
+      const srcSel = $("upgSourceSelect");
+      const tgtSel = $("upgTargetSelect");
+      const stored = (state.inventory || []).filter((x) => x.status !== "withdrawing");
+      const catalog = state.catalog || [];
+
+      srcSel.innerHTML = stored.length
+        ? stored.map((x) => `<option value="${x.uid}" data-val="${x.value}">${x.emoji} ${x.name} (${x.value} ⭐)</option>`).join("")
+        : `<option value="">Нет предметов</option>`;
+
+      tgtSel.innerHTML = catalog.length
+        ? catalog.map((x) => `<option value="${x.id}" data-val="${x.value}">${x.emoji} ${x.name} (${x.value} ⭐)</option>`).join("")
+        : `<option value="">Каталог пуст</option>`;
+
+      updateUpgradeChance();
+    }
+
+    function updateUpgradeChance() {
       const srcOpt = $("upgSourceSelect").selectedOptions[0];
       const tgtOpt = $("upgTargetSelect").selectedOptions[0];
       const srcCard = $("upgSourceCard");
@@ -1094,12 +1419,113 @@ new_upg_fn = """    function updateUpgradeChance() {
       $("upgChanceText").textContent = `${ch.toFixed(2)}%`;
       $("upgChanceHint").textContent = `Шанс успеха`;
       $("upgRing").style.setProperty("--upg-deg", `${Math.round((ch / 100) * 360)}deg`);
-    }"""
+    }
 
-assert old_upg_fn in html, "old_upg_fn not found"
-html = html.replace(old_upg_fn, new_upg_fn, 1)
+    function renderAll() {
+      renderTopBalance();
+      renderCasesGrid();
+      renderInventory();
+      renderUpgradeControls();
+      const c = getSelectedCase();
+      if (c) {
+        renderInsideDrops(c);
+        updateOpenButtonText();
+      }
+    }
 
-extra_handlers = """    document.querySelectorAll("[data-qdep]").forEach((btn) => {
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        ["tabCases", "tabUpgrade", "tabProfile"].forEach((id) => {
+          $(id).classList.toggle("hidden", id !== tab);
+        });
+      };
+    });
+
+    $("backToCasesBtn").onclick = () => {
+      $("caseDetailView").classList.add("hidden");
+      $("casesListView").classList.remove("hidden");
+    };
+
+    document.querySelectorAll(".x-btn").forEach((btn) => {
+      btn.onclick = () => {
+        if (isSpinning) return;
+        document.querySelectorAll(".x-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        multiplier = Number(btn.dataset.mult || 1);
+        updateOpenButtonText();
+      };
+    });
+
+    $("openCaseBtn").onclick = spinCase;
+    $("closeWinModalBtn").onclick = () => $("winModal").classList.add("hidden");
+
+    $("upgSourceSelect").onchange = updateUpgradeChance;
+    $("upgTargetSelect").onchange = updateUpgradeChance;
+
+    $("upgRunBtn").onclick = async () => {
+      const source_uid = $("upgSourceSelect").value;
+      const target_id = $("upgTargetSelect").value;
+      if (!source_uid || !target_id) {
+        showToast("Выбери предмет и цель");
+        return;
+      }
+      try {
+        const res = await apiPost("/api/upgrade", { source_uid, target_id });
+        state = res.state;
+        renderAll();
+        showToast(res.success ? "Успешный апгрейд!" : "Неудача...");
+      } catch (e) {
+        showToast(e.message);
+      }
+    };
+
+    async function handleDeposit() {
+      const amount = Number($("depositAmountInput").value || 0);
+      if (!USER_ID) {
+        showToast("Открой через Telegram");
+        return;
+      }
+      try {
+        const data = await apiPost("/api/create_invoice", { amount });
+        if (tg && typeof tg.openInvoice === "function" && data.invoice_link) {
+          tg.openInvoice(data.invoice_link, async (status) => {
+            if (status === "paid") {
+              await apiGetState();
+              showToast("Баланс пополнен!");
+            }
+          });
+        } else if (data.invoice_link) {
+          window.open(data.invoice_link, "_blank");
+        }
+      } catch (e) {
+        showToast(e.message);
+      }
+    }
+
+    $("depositBtn").onclick = handleDeposit;
+    $("topPlusBtn").onclick = () => {
+      document.querySelector('[data-tab="tabProfile"]').click();
+      $("depositAmountInput").focus();
+    };
+
+    $("promoBtn").onclick = async () => {
+      const code = $("promoInput").value.trim();
+      if (!code) return;
+      try {
+        const res = await apiPost("/api/promo", { code });
+        state = res.state;
+        $("promoInput").value = "";
+        renderAll();
+        showToast(`Промокод активирован: +${res.bonus} ⭐`);
+      } catch (e) {
+        showToast(e.message);
+      }
+    };
+
+    document.querySelectorAll("[data-qdep]").forEach((btn) => {
       btn.onclick = () => {
         $("depositAmountInput").value = btn.dataset.qdep;
         handleDeposit();
@@ -1196,10 +1622,7 @@ extra_handlers = """    document.querySelectorAll("[data-qdep]").forEach((btn) =
       };
     });
 
-    apiGetState();"""
-
-assert '    apiGetState();' in html
-html = html.replace('    apiGetState();', extra_handlers, 1)
-
-Path("webapp_clean_index.html").write_text(html, encoding="utf-8")
-print("Updated webapp_clean_index.html successfully! Bytes:", Path("webapp_clean_index.html").stat().st_size)
+    apiGetState();
+  </script>
+</body>
+</html>
