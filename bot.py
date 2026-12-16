@@ -56,6 +56,7 @@ PROMO_CODES: dict[str, int] = {
     "START50": 50,
 }
 
+# Повний каталог усіх NFT
 NFT_CATALOG: dict[str, dict] = {
     "ring": {"id": "ring", "name": "RING", "value": 150, "rarity": "Epic", "emoji": "💍"},
     "diamond": {"id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎"},
@@ -90,17 +91,22 @@ NFT_CATALOG: dict[str, dict] = {
     "genie_lamp": {"id": "genie_lamp", "name": "GENIE LAMP", "value": 13542, "rarity": "Mythic", "emoji": "🪔"},
 }
 
+# NFT CASE: ТІЛЬКИ NFT (без ring і diamond, без зірок)
+NFT_ONLY_CATALOG: dict[str, dict] = {
+    k: v for k, v in NFT_CATALOG.items() if k not in ("ring", "diamond")
+}
+
 CASES: dict[str, dict] = {
     "nft_gold": {
         "id": "nft_gold",
         "title": "NFT CASE",
-        "subtitle": "Только NFT подарки",
+        "subtitle": "Только NFT подарки • без кольца и бриллианта",
         "price": 300,
         "badge": "300 ⭐",
         "image": "/assets/casenft.jpg",
         "pool": [
             {"kind": "nft", "id": nft_id, "weight": max(1, 2000 // max(100, item["value"]))}
-            for nft_id, item in NFT_CATALOG.items()
+            for nft_id, item in NFT_ONLY_CATALOG.items()
         ],
     },
     "random_box": {
@@ -798,7 +804,7 @@ def build_app_state(user_id: int, username: str = "", first_name: str = "") -> d
                     "rarity": item["rarity"],
                     "emoji": item["emoji"],
                 }
-                for item in NFT_CATALOG.values()
+                for item in NFT_ONLY_CATALOG.values()
             ]
         else:
             drops_list = [
@@ -915,10 +921,15 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
     conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (price, user_id))
 
     if case_id == "nft_gold":
-        pool = case.get("pool") or []
+        pool = [
+            p for p in (case.get("pool") or [])
+            if p.get("kind") == "nft" and p.get("id") in NFT_ONLY_CATALOG
+        ]
+        if not pool:
+            pool = [{"kind": "nft", "id": nft_id, "weight": 1} for nft_id in NFT_ONLY_CATALOG]
         weights = [max(1, int(p.get("weight", 1))) for p in pool]
         picked = random.choices(pool, weights=weights, k=1)[0]
-        nft_meta = NFT_CATALOG[picked["id"]]
+        nft_meta = NFT_ONLY_CATALOG[picked["id"]]
         item_uid = f"nft_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
         conn.execute(
             """
