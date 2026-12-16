@@ -57,6 +57,8 @@ PROMO_CODES: dict[str, int] = {
 }
 
 NFT_CATALOG: dict[str, dict] = {
+    "diamond": {"id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎"},
+    "ring": {"id": "ring", "name": "RING", "value": 150, "rarity": "Epic", "emoji": "💍"},
     "vice_cream": {"id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦"},
     "mirage_lamp": {"id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮"},
     "easter_egg": {"id": "easter_egg", "name": "EASTER EGG", "value": 529, "rarity": "Rare", "emoji": "🥚"},
@@ -102,17 +104,16 @@ CASES: dict[str, dict] = {
     "random_box": {
         "id": "random_box",
         "title": "RANDOM CASE",
-        "subtitle": "Быстрый кейс • пока фикс 10 ⭐ на баланс",
+        "subtitle": "Кейс за 100 ⭐ • 10 ⭐, бриллиант, колечко и NFT",
         "price": 100,
         "badge": "100 ⭐",
         "image": "/assets/caserandom.jpg",
-        "force_stars": 10,
         "pool": [
-            {"id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "emoji": "⭐"},
-            {"id": "stars_15", "name": "15 ЗВЕЗД", "value": 15, "emoji": "✨"},
-            {"id": "stars_25", "name": "25 ЗВЕЗД", "value": 25, "emoji": "🎁"},
-            {"id": "stars_50", "name": "50 ЗВЕЗД", "value": 50, "emoji": "🚀"},
-            {"id": "stars_100", "name": "100 ЗВЕЗД", "value": 100, "emoji": "💎"},
+            {"kind": "stars", "id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "rarity": "Common", "emoji": "⭐", "weight": 45},
+            {"kind": "nft", "id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎", "weight": 20},
+            {"kind": "nft", "id": "ring", "name": "RING", "value": 150, "rarity": "Epic", "emoji": "💍", "weight": 15},
+            {"kind": "nft", "id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦", "weight": 12},
+            {"kind": "nft", "id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮", "weight": 8},
         ],
     },
 }
@@ -931,19 +932,61 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
             "rarity": cheapest["rarity"],
             "emoji": cheapest["emoji"],
         }
-    elif case_id == "random_box" and case.get("force_stars"):
-        reward_stars = int(case["force_stars"])
-        conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (reward_stars, user_id))
-        conn.commit()
-        conn.close()
-        won = {
-            "kind": "stars",
-            "id": "stars_10",
-            "name": "10 ЗВЕЗД",
-            "value": reward_stars,
-            "stars_added": reward_stars,
-            "emoji": "⭐",
+    elif case_id == "random_box":
+        pool = case.get("pool") or []
+        weights = [max(1, int(p.get("weight", 1))) for p in pool]
+        picked = random.choices(pool, weights=weights, k=1)[0] if pool else {
+            "kind": "stars", "id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "emoji": "⭐"
         }
+        if picked.get("kind") == "stars":
+            reward_stars = int(picked.get("value", 10))
+            conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (reward_stars, user_id))
+            conn.commit()
+            conn.close()
+            won = {
+                "kind": "stars",
+                "id": picked.get("id", "stars_10"),
+                "name": picked.get("name", "10 ЗВЕЗД"),
+                "value": reward_stars,
+                "stars_added": reward_stars,
+                "emoji": picked.get("emoji", "⭐"),
+            }
+        else:
+            nft_id = picked.get("id", "diamond")
+            nft_meta = NFT_CATALOG.get(nft_id, {
+                "id": nft_id,
+                "name": picked.get("name", "DIAMOND"),
+                "value": int(picked.get("value", 100)),
+                "rarity": picked.get("rarity", "Epic"),
+                "emoji": picked.get("emoji", "💎"),
+            })
+            item_uid = f"nft_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
+            conn.execute(
+                """
+                INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'stored')
+                """,
+                (
+                    item_uid,
+                    user_id,
+                    nft_meta["id"],
+                    nft_meta["name"],
+                    int(nft_meta["value"]),
+                    nft_meta.get("rarity", "Epic"),
+                    nft_meta.get("emoji", "💎"),
+                ),
+            )
+            conn.commit()
+            conn.close()
+            won = {
+                "kind": "nft",
+                "uid": item_uid,
+                "id": nft_meta["id"],
+                "name": nft_meta["name"],
+                "value": int(nft_meta["value"]),
+                "rarity": nft_meta.get("rarity", "Epic"),
+                "emoji": nft_meta.get("emoji", "💎"),
+            }
     else:
         conn.rollback()
         conn.close()
@@ -1059,6 +1102,28 @@ async def handle_api_withdraw(request: web.Request) -> web.Response:
     return web.json_response({"withdraw_until": until, "state": build_app_state(user_id)})
 
 
+
+
+@routes.get("/api/upgrade_items")
+async def handle_api_upgrade_items(request: web.Request) -> web.Response:
+    try:
+        user_id = int(request.query.get("user_id", "0"))
+    except ValueError:
+        return web.json_response({"error": "Invalid user_id"}, status=400)
+    u = ensure_user(user_id)
+    stored_items = [x for x in u["inventory"] if x.get("status") != "withdrawing"]
+    targets = sorted(list(NFT_CATALOG.values()), key=lambda x: x["value"])
+    return web.json_response({
+        "inventory_items": stored_items,
+        "targets": targets,
+        "theme": {
+            "accent": "#38bdf8",
+            "accent_strong": "#2563eb",
+            "bg_deep": "#060d18",
+            "panel": "#0b192c",
+        },
+    })
+
 async def handle_api_promo(request: web.Request) -> web.Response:
     data = await request.json()
     user_id = int(data.get("user_id", 0))
@@ -1124,5 +1189,3 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
-Усередині вже прописані твої дані адміна (5125109958 і @huylop), обробник /admin, кнопка адмінки у /start та вся твоя логіка бота і Mini App. Просто закинь цей bot.py замість старого, перезапусти запуск і перевір /admin.   
-full_bot_with_admin.py
