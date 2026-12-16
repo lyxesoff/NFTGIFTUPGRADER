@@ -1408,7 +1408,7 @@
         thumb.className = "case-thumb";
 
         const fallbackEmoji = idx === 0 ? "🎁" : "🎲";
-        const defaultAsset = idx === 0 ? "/assets/casenft.png" : "/assets/caserandom.png";
+        const defaultAsset = idx === 0 ? "/assets/casenft.jpg" : "/assets/caserandom.jpg";
         const imgSrc = c.image || defaultAsset;
         if (imgSrc) {
           const img = document.createElement("img");
@@ -1671,8 +1671,13 @@
         ? stored.map((x) => `<option value="${x.uid}" data-val="${x.value}">${x.emoji} ${x.name} (${x.value} ⭐)</option>`).join("")
         : `<option value="">Нет предметов</option>`;
 
-      tgtSel.innerHTML = catalog.length
-        ? catalog.map((x) => `<option value="${x.id}" data-val="${x.value}">${x.emoji} ${x.name} (${x.value} ⭐)</option>`).join("")
+      const activeSrc = stored.find((x) => x.uid === srcSel.value) || stored[0] || null;
+      const filteredTargets = activeSrc
+        ? catalog.filter((x) => Number(x.value || 0) > Number(activeSrc.value || 0))
+        : catalog;
+      const targetList = filteredTargets.length ? filteredTargets : catalog;
+      tgtSel.innerHTML = targetList.length
+        ? targetList.map((x) => `<option value="${x.id}" data-val="${x.value}">${x.emoji} ${x.name} (${x.value} ⭐)</option>`).join("")
         : `<option value="">Каталог пуст</option>`;
 
       updateUpgradeChance();
@@ -1773,20 +1778,35 @@
     $("upgSourceSelect").onchange = updateUpgradeChance;
     $("upgTargetSelect").onchange = updateUpgradeChance;
 
+    let upgCurrentDeg = 0;
+    let isUpgSpinning = false;
     $("upgRunBtn").onclick = async () => {
+      if (isUpgSpinning) return;
       const source_uid = $("upgSourceSelect").value;
       const target_id = $("upgTargetSelect").value;
       if (!source_uid || !target_id) {
         showToast("Выбери предмет и цель");
         return;
       }
+      isUpgSpinning = true;
+      $("upgRunBtn").disabled = true;
       try {
         const res = await apiPost("/api/upgrade", { source_uid, target_id });
-        state = res.state;
-        renderAll();
-        showToast(res.success ? "Успешный апгрейд!" : "Неудача...");
+        const ring = $("upgRing");
+        upgCurrentDeg += 1080 + Math.floor(Math.random() * 360);
+        ring.style.transition = "transform 2.4s cubic-bezier(0.14, 0.86, 0.2, 1)";
+        ring.style.transform = `rotate(${upgCurrentDeg}deg)`;
+        setTimeout(() => {
+          state = res.state;
+          renderAll();
+          showToast(res.success ? "Успешный апгрейд!" : "Неудача...");
+          isUpgSpinning = false;
+          $("upgRunBtn").disabled = false;
+        }, 2450);
       } catch (e) {
         showToast(e.message);
+        isUpgSpinning = false;
+        $("upgRunBtn").disabled = false;
       }
     };
 
