@@ -94,26 +94,28 @@ CASES: dict[str, dict] = {
     "nft_gold": {
         "id": "nft_gold",
         "title": "NFT CASE",
-        "subtitle": "Золотой кейс • без выдачи NFT",
+        "subtitle": "Только NFT подарки",
         "price": 300,
         "badge": "300 ⭐",
         "image": "/assets/casenft.jpg",
-        "no_nft": True,
-        "pool": list(NFT_CATALOG.keys()),
+        "pool": [
+            {"kind": "nft", "id": nft_id, "weight": max(1, 2000 // max(100, item["value"]))}
+            for nft_id, item in NFT_CATALOG.items()
+        ],
     },
     "random_box": {
         "id": "random_box",
         "title": "RANDOM CASE",
-        "subtitle": "Кейс за 100 ⭐ • 10 ⭐, бриллиант, колечко и NFT",
+        "subtitle": "Обычно 10 ⭐ • иногда кольцо 💍 и NFT",
         "price": 100,
         "badge": "100 ⭐",
         "image": "/assets/caserandom.jpg",
         "pool": [
-            {"kind": "stars", "id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "rarity": "Common", "emoji": "⭐", "weight": 45},
-            {"kind": "nft", "id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎", "weight": 20},
-            {"kind": "nft", "id": "ring", "name": "RING", "value": 150, "rarity": "Epic", "emoji": "💍", "weight": 15},
-            {"kind": "nft", "id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦", "weight": 12},
-            {"kind": "nft", "id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮", "weight": 8},
+            {"kind": "stars", "id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "rarity": "Common", "emoji": "⭐", "weight": 82},
+            {"kind": "nft", "id": "ring", "name": "RING", "value": 150, "rarity": "Epic", "emoji": "💍", "weight": 10},
+            {"kind": "nft", "id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎", "weight": 5},
+            {"kind": "nft", "id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦", "weight": 2},
+            {"kind": "nft", "id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮", "weight": 1},
         ],
     },
 }
@@ -789,6 +791,7 @@ def build_app_state(user_id: int, username: str = "", first_name: str = "") -> d
         if c["id"] == "nft_gold":
             drops_list = [
                 {
+                    "kind": "nft",
                     "id": item["id"],
                     "name": item["name"],
                     "value": item["value"],
@@ -798,7 +801,17 @@ def build_app_state(user_id: int, username: str = "", first_name: str = "") -> d
                 for item in NFT_CATALOG.values()
             ]
         else:
-            drops_list = c["pool"]
+            drops_list = [
+                {
+                    "kind": p.get("kind", "nft"),
+                    "id": p["id"],
+                    "name": p["name"],
+                    "value": p["value"],
+                    "rarity": p["rarity"],
+                    "emoji": p["emoji"],
+                }
+                for p in c["pool"]
+            ]
         cases_payload.append(
             {
                 "id": c["id"],
@@ -902,25 +915,41 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
     conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (price, user_id))
 
     if case_id == "nft_gold":
-        # Из NFT кейса выдаём всё кроме NFT (в данном случае звёзды)
-        reward_stars = 10
-        conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (reward_stars, user_id))
+        pool = case.get("pool") or []
+        weights = [max(1, int(p.get("weight", 1))) for p in pool]
+        picked = random.choices(pool, weights=weights, k=1)[0]
+        nft_meta = NFT_CATALOG[picked["id"]]
+        item_uid = f"nft_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
+        conn.execute(
+            """
+            INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'stored')
+            """,
+            (
+                item_uid,
+                user_id,
+                nft_meta["id"],
+                nft_meta["name"],
+                int(nft_meta["value"]),
+                nft_meta.get("rarity", "Epic"),
+                nft_meta.get("emoji", "🎁"),
+            ),
+        )
         conn.commit()
         conn.close()
         won = {
-            "kind": "stars",
-            "id": "stars_10",
-            "name": "10 ЗВЕЗД",
-            "value": reward_stars,
-            "stars_added": reward_stars,
-            "emoji": "⭐",
+            "kind": "nft",
+            "uid": item_uid,
+            "id": nft_meta["id"],
+            "name": nft_meta["name"],
+            "value": int(nft_meta["value"]),
+            "rarity": nft_meta.get("rarity", "Epic"),
+            "emoji": nft_meta.get("emoji", "🎁"),
         }
     elif case_id == "random_box":
         pool = case.get("pool") or []
         weights = [max(1, int(p.get("weight", 1))) for p in pool]
-        picked = random.choices(pool, weights=weights, k=1)[0] if pool else {
-            "kind": "stars", "id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "emoji": "⭐"
-        }
+        picked = random.choices(pool, weights=weights, k=1)[0]
         if picked.get("kind") == "stars":
             reward_stars = int(picked.get("value", 10))
             conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (reward_stars, user_id))
@@ -935,14 +964,7 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
                 "emoji": picked.get("emoji", "⭐"),
             }
         else:
-            nft_id = picked.get("id", "diamond")
-            nft_meta = NFT_CATALOG.get(nft_id, {
-                "id": nft_id,
-                "name": picked.get("name", "DIAMOND"),
-                "value": int(picked.get("value", 100)),
-                "rarity": picked.get("rarity", "Epic"),
-                "emoji": picked.get("emoji", "💎"),
-            })
+            nft_meta = NFT_CATALOG[picked["id"]]
             item_uid = f"nft_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
             conn.execute(
                 """
@@ -956,7 +978,7 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
                     nft_meta["name"],
                     int(nft_meta["value"]),
                     nft_meta.get("rarity", "Epic"),
-                    nft_meta.get("emoji", "💎"),
+                    nft_meta.get("emoji", "💍"),
                 ),
             )
             conn.commit()
@@ -968,7 +990,7 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
                 "name": nft_meta["name"],
                 "value": int(nft_meta["value"]),
                 "rarity": nft_meta.get("rarity", "Epic"),
-                "emoji": nft_meta.get("emoji", "💎"),
+                "emoji": nft_meta.get("emoji", "💍"),
             }
     else:
         conn.rollback()
