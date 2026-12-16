@@ -20,16 +20,14 @@ MIN_DEPOSIT = int(os.getenv("MIN_DEPOSIT", "100"))
 PORT = int(os.getenv("PORT", "10000"))
 
 if not BOT_TOKEN:
-    raise RuntimeError("Не задан BOT_TOKEN в переменных окружения")
+    raise RuntimeError("Не задан BOT_TOKEN")
 
-# Промокоды: код -> бонус звёзд
 PROMO_CODES: dict[str, int] = {
     "VIP100": 100,
     "LUXURY777": 777,
     "START50": 50,
 }
 
-# Дорогой каталог NFT
 NFT_CATALOG: dict[str, dict] = {
     "obsidian_signet": {"name": "Obsidian Signet", "value": 80, "rarity": "Rare"},
     "royal_vault": {"name": "Royal Vault Key", "value": 220, "rarity": "Epic"},
@@ -37,7 +35,6 @@ NFT_CATALOG: dict[str, dict] = {
     "sovereign_monolith": {"name": "Sovereign Monolith", "value": 1400, "rarity": "Mythic"},
 }
 
-# Кейсы (цена в звёздах и дропы: (nft_id, вес))
 CASES: dict[str, dict] = {
     "black_card": {
         "title": "🖤 Black Card Case",
@@ -61,16 +58,6 @@ CASES: dict[str, dict] = {
     },
 }
 
-# Хранилище в памяти (для продакшена лучше вынести в БД / Supabase)
-# user_id -> {
-#   "stars": int,
-#   "inventory": list[str],
-#   "used_promos": set[str],
-#   "referrer_id": int | None,
-#   "referrals": list[int],
-#   "referral_earned": int,
-#   "upgrade_source_idx": int | None,
-# }
 USERS: dict[int, dict] = {}
 
 
@@ -106,7 +93,6 @@ def pick_weighted(weights: list[tuple[str, int]]) -> str:
 def calc_upgrade_chance(source_val: int, target_val: int) -> float:
     if target_val <= 0:
         return 0.0
-    # Базовый шанс с 5% маржой дома, зажат в диапазоне [5.0%, 85.0%]
     raw = (source_val / target_val) * 95.0
     return round(max(5.0, min(85.0, raw)), 1)
 
@@ -134,14 +120,14 @@ def back_to_menu_kb() -> InlineKeyboardMarkup:
     )
 
 
-def render_profile_text(message_user_id: int, username: str | None) -> str:
-    u = get_user(message_user_id)
+def render_profile_text(user_id: int, username: str | None) -> str:
+    u = get_user(user_id)
     inv_value = sum(NFT_CATALOG[item]["value"] for item in u["inventory"] if item in NFT_CATALOG)
     handle = f"@{username}" if username else "Без тега"
     return (
         "👑 <b>PRIVATE VAULT // ПРОФИЛЬ</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"🪪 <b>Аккаунт:</b> {handle} (<code>{message_user_id}</code>)\n"
+        f"🪪 <b>Аккаунт:</b> {handle} (<code>{user_id}</code>)\n"
         f"⭐ <b>Твои звёзды:</b> <code>{u['stars']}</code>\n"
         f"👜 <b>Предметов в инвентаре:</b> <code>{len(u['inventory'])}</code> (оценка: <code>{inv_value}</code> ⭐)\n"
         f"🤝 <b>Рефералов:</b> <code>{len(u['referrals'])}</code> (заработано с них: <code>{u['referral_earned']}</code> ⭐)\n"
@@ -208,7 +194,6 @@ async def register_handlers(dp: Dispatcher, bot: Bot):
         uid = message.from_user.id
         u = get_user(uid)
 
-        # Обработка реферальной ссылки: /start ref_123456
         args = (message.text or "").split(maxsplit=1)
         if len(args) == 2 and args[1].startswith("ref_"):
             try:
@@ -238,7 +223,6 @@ async def register_handlers(dp: Dispatcher, bot: Bot):
         )
         await send_or_edit(call, text, main_menu_kb())
 
-    # --- ПРОФИЛЬ ---
     @dp.callback_query(F.data == "menu:profile")
     async def cb_profile(call: CallbackQuery, state: FSMContext):
         await state.clear()
@@ -357,7 +341,6 @@ async def register_handlers(dp: Dispatcher, bot: Bot):
         )
         await send_or_edit(call, text, profile_kb())
 
-    # --- ДОНАТ (МИНИМАЛКА 100 ЗВЁЗД) ---
     @dp.callback_query(F.data == "menu:deposit")
     async def cb_deposit_menu(call: CallbackQuery):
         text = (
@@ -388,6 +371,7 @@ async def register_handlers(dp: Dispatcher, bot: Bot):
             title=f"Пополнение на {amount} ⭐",
             description=f"Зачисление {amount} звёзд на баланс в LUXURY NFT LOUNGE",
             payload=f"stars_deposit:{amount}",
+            provider_token="",
             currency="XTR",
             prices=[LabeledPrice(label=f"{amount} Stars", amount=amount)],
         )
@@ -416,7 +400,6 @@ async def register_handlers(dp: Dispatcher, bot: Bot):
         u = get_user(uid)
         u["stars"] += amount
 
-        # Реферальный бонус 10% пригласившему
         ref_id = u.get("referrer_id")
         if ref_id and ref_id in USERS:
             ref_bonus = max(1, amount // 10)
@@ -430,7 +413,6 @@ async def register_handlers(dp: Dispatcher, bot: Bot):
             parse_mode="HTML",
         )
 
-    # --- КЕЙСЫ ---
     @dp.callback_query(F.data == "menu:cases")
     async def cb_cases(call: CallbackQuery):
         u = get_user(call.from_user.id)
@@ -490,7 +472,6 @@ async def register_handlers(dp: Dispatcher, bot: Bot):
         )
         await send_or_edit(call, text, kb)
 
-    # --- АПГРЕЙДЕР ---
     @dp.callback_query(F.data == "menu:upgrader")
     async def cb_upgrader_start(call: CallbackQuery):
         uid = call.from_user.id
@@ -595,7 +576,6 @@ async def register_handlers(dp: Dispatcher, bot: Bot):
         target_item = NFT_CATALOG[target_id]
         chance = calc_upgrade_chance(src_item["value"], target_item["value"])
 
-        # Списываем исходный предмет
         u["inventory"].pop(idx)
         u["upgrade_source_idx"] = None
 
@@ -646,7 +626,6 @@ async def main():
 
     runner = await start_web_server()
     try:
-        # На Render Web Service убираем старый webhook, если вдруг висел
         await bot.delete_webhook(drop_pending_updates=False)
         await dp.start_polling(bot)
     finally:
