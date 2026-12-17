@@ -26,6 +26,7 @@ ADMIN_ID = int(os.getenv("ADMIN_ID", "5125109958"))
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "huylop").lstrip("@")
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9147798084:AAHilbMu6HVOzhN_VxuUl1lBWpi622WaZnA").strip()
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://nftgiftupgrader.onrender.com").rstrip("/")
+BOT_USERNAME = os.getenv("BOT_USERNAME", "UpgraderGiftGame_bot").lstrip("@")
 MIN_DEPOSIT = int(os.getenv("MIN_DEPOSIT", "50"))
 PORT = int(os.getenv("PORT", "10000"))
 
@@ -34,29 +35,33 @@ DATA_DIR = Path("/data") if Path("/data").exists() else BASE_DIR
 DB_PATH = DATA_DIR / "bot_data.sqlite3"
 WEBAPP_DIR = BASE_DIR / "webapp"
 WEBAPP_HTML_PATH = WEBAPP_DIR / "index.html"
+WEBAPP_ASSETS_DIR = WEBAPP_DIR / "assets"
 
 WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600
 DAILY_SPIN_SECONDS = 24 * 3600
 DEFAULT_PROMOS = {"VIP100": 100, "LUXURY777": 777, "START50": 50}
 
 NFT_CATALOG = {
-    "cake": {"id": "cake", "name": "ТОРТИК", "value": 50, "rarity": "Common", "emoji": "🎂"},
-    "diamond": {"id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎"},
-    "ring": {"id": "ring", "name": "RING", "value": 150, "rarity": "Epic", "emoji": "💍"},
-    "vice_cream": {"id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦"},
-    "mirage_lamp": {"id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮"},
-    "easter_egg": {"id": "easter_egg", "name": "EASTER EGG", "value": 529, "rarity": "Rare", "emoji": "🥚"},
-    "eternal_rose": {"id": "eternal_rose", "name": "ETERNAL ROSE", "value": 3896, "rarity": "Mythic", "emoji": "🌹"},
-    "mini_oscar": {"id": "mini_oscar", "name": "MINI OSCAR", "value": 4930, "rarity": "Mythic", "emoji": "🏆"},
-    "genie_lamp": {"id": "genie_lamp", "name": "GENIE LAMP", "value": 13542, "rarity": "Mythic", "emoji": "🪔"},
+    "cake": {"id": "cake", "name": "ТОРТИК", "value": 50, "rarity": "Common", "emoji": "🎂", "image": "/assets/cake.png"},
+    "diamond": {"id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎", "image": "/assets/diamond.png"},
+    "ring": {"id": "ring", "name": "RING", "value": 150, "rarity": "Epic", "emoji": "💍", "image": "/assets/ring.png"},
+    "vice_cream": {"id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦", "image": "/assets/vice_cream.png"},
+    "mirage_lamp": {"id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮", "image": "/assets/mirage_lamp.png"},
+    "easter_egg": {"id": "easter_egg", "name": "EASTER EGG", "value": 529, "rarity": "Rare", "emoji": "🥚", "image": "/assets/easter_egg.png"},
+    "heart_box": {"id": "heart_box", "name": "СЕРДЕЧКО", "value": 850, "rarity": "Epic", "emoji": "🩷", "image": "/assets/heart.png"},
+    "bear_nft": {"id": "bear_nft", "name": "МИШКА NFT", "value": 1490, "rarity": "Legendary", "emoji": "🧸", "image": "/assets/bear.png"},
+    "eternal_rose": {"id": "eternal_rose", "name": "ETERNAL ROSE", "value": 3896, "rarity": "Mythic", "emoji": "🌹", "image": "/assets/rose.png"},
+    "mini_oscar": {"id": "mini_oscar", "name": "MINI OSCAR", "value": 4930, "rarity": "Mythic", "emoji": "🏆", "image": "/assets/oscar.png"},
+    "genie_lamp": {"id": "genie_lamp", "name": "GENIE LAMP", "value": 13542, "rarity": "Mythic", "emoji": "🪔", "image": "/assets/genie.png"},
 }
-NFT_ONLY_CATALOG = {k: v for k, v in NFT_CATALOG.items() if k not in ("ring", "diamond", "cake")}
+
+NFT_ONLY_CATALOG = {k: v for k, v in NFT_CATALOG.items() if k not in ("cake", "diamond", "ring")}
 
 CASES = {
     "free_daily": {
         "id": "free_daily",
         "title": "FREE CASE",
-        "subtitle": "Раз в 24 часа • выпадает 1–5 ⭐",
+        "subtitle": "Раз в 24 часа • 1–5 ⭐",
         "price": 0,
         "badge": "БЕСПЛАТНО",
         "image": "/assets/freecase.jpg",
@@ -76,21 +81,21 @@ CASES = {
         "price": 300,
         "badge": "300 ⭐",
         "image": "/assets/casenft.jpg",
-        "pool": [{"kind": "nft", "id": k, "weight": max(1, 2000 // max(100, v["value"]))} for k, v in NFT_ONLY_CATALOG.items()],
+        "pool": [{"kind": "nft", "id": k, "weight": max(1, 2200 // max(100, v["value"]))} for k, v in NFT_ONLY_CATALOG.items()],
     },
     "random_box": {
         "id": "random_box",
         "title": "RANDOM CASE",
-        "subtitle": "10 ⭐, кольцо, алмаз или NFT",
+        "subtitle": "10 ⭐, мишка, сердечко или NFT",
         "price": 100,
         "badge": "100 ⭐",
         "image": "/assets/caserandom.jpg",
         "pool": [
-            {"kind": "stars", "id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "rarity": "Common", "emoji": "⭐", "weight": 82},
-            {"kind": "nft", "id": "ring", "name": "RING", "value": 150, "rarity": "Epic", "emoji": "💍", "weight": 10},
-            {"kind": "nft", "id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎", "weight": 5},
-            {"kind": "nft", "id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦", "weight": 2},
-            {"kind": "nft", "id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮", "weight": 1},
+            {"kind": "stars", "id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "rarity": "Common", "emoji": "⭐", "weight": 72},
+            {"kind": "nft", "id": "cake", "name": "ТОРТИК", "value": 50, "rarity": "Common", "emoji": "🎂", "weight": 10},
+            {"kind": "nft", "id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎", "weight": 7},
+            {"kind": "nft", "id": "heart_box", "name": "СЕРДЕЧКО", "value": 850, "rarity": "Epic", "emoji": "🩷", "weight": 6},
+            {"kind": "nft", "id": "bear_nft", "name": "МИШКА NFT", "value": 1490, "rarity": "Legendary", "emoji": "🧸", "weight": 5},
         ],
     },
 }
@@ -119,7 +124,11 @@ def init_db() -> None:
                 first_name TEXT DEFAULT '',
                 stars INTEGER DEFAULT 0,
                 deposited_stars INTEGER DEFAULT 0,
+                referrals INTEGER DEFAULT 0,
+                activity_progress INTEGER DEFAULT 25,
+                activity_claimed INTEGER DEFAULT 0,
                 last_daily_spin INTEGER DEFAULT 0,
+                referrer_id INTEGER DEFAULT NULL,
                 used_promos TEXT DEFAULT '[]',
                 created_at INTEGER DEFAULT 0
             )
@@ -135,6 +144,7 @@ def init_db() -> None:
                 value INTEGER NOT NULL,
                 rarity TEXT NOT NULL,
                 emoji TEXT NOT NULL,
+                image TEXT DEFAULT '',
                 status TEXT DEFAULT 'stored',
                 withdraw_started_at INTEGER DEFAULT NULL,
                 withdraw_until INTEGER DEFAULT NULL
@@ -178,7 +188,7 @@ def set_maint(enabled: bool) -> None:
         conn.commit()
 
 
-def ensure_user(user_id: int, username: str = "", first_name: str = "") -> dict:
+def ensure_user(user_id: int, username: str = "", first_name: str = "", referrer_id: int | None = None) -> dict:
     now = int(time.time())
     with db_conn() as conn:
         conn.execute(
@@ -187,12 +197,23 @@ def ensure_user(user_id: int, username: str = "", first_name: str = "") -> dict:
         )
         row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
         if not row:
+            ref_val = referrer_id if (referrer_id and referrer_id != user_id) else None
             conn.execute(
-                "INSERT INTO users (user_id, username, first_name, created_at) VALUES (?, ?, ?, ?)",
-                (user_id, username or "", first_name or "Player", now),
+                "INSERT INTO users (user_id, username, first_name, referrer_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                (user_id, username or "", first_name or "Player", ref_val, now),
+            )
+            if ref_val:
+                conn.execute("UPDATE users SET referrals = referrals + 1 WHERE user_id = ?", (ref_val,))
+            conn.commit()
+            row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        elif username or first_name:
+            conn.execute(
+                "UPDATE users SET username = COALESCE(NULLIF(?, ''), username), first_name = COALESCE(NULLIF(?, ''), first_name) WHERE user_id = ?",
+                (username, first_name, user_id),
             )
             conn.commit()
             row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
+
         inv = [
             {
                 "uid": r["item_uid"],
@@ -201,6 +222,7 @@ def ensure_user(user_id: int, username: str = "", first_name: str = "") -> dict:
                 "value": r["value"],
                 "rarity": r["rarity"],
                 "emoji": r["emoji"],
+                "image": r["image"] or NFT_CATALOG.get(r["item_id"], {}).get("image", ""),
                 "status": r["status"],
                 "withdraw_until": r["withdraw_until"],
             }
@@ -212,6 +234,9 @@ def ensure_user(user_id: int, username: str = "", first_name: str = "") -> dict:
         "first_name": row["first_name"],
         "stars": row["stars"],
         "deposited_stars": row["deposited_stars"] or 0,
+        "referrals": row["referrals"] or 0,
+        "activity_progress": row["activity_progress"] or 25,
+        "activity_claimed": row["activity_claimed"] or 0,
         "last_daily_spin": row["last_daily_spin"] or 0,
         "used_promos": json.loads(row["used_promos"] or "[]"),
         "inventory": inv,
@@ -222,9 +247,16 @@ def give_stars(user_id: int, amount: int, is_deposit: bool = False) -> int:
     ensure_user(user_id)
     with db_conn() as conn:
         if is_deposit:
+            prog_add = min(75, max(5, amount // 10))
             conn.execute(
-                "UPDATE users SET stars = stars + ?, deposited_stars = deposited_stars + ? WHERE user_id = ?",
-                (amount, amount, user_id),
+                """
+                UPDATE users
+                SET stars = stars + ?,
+                    deposited_stars = deposited_stars + ?,
+                    activity_progress = MIN(100, activity_progress + ?)
+                WHERE user_id = ?
+                """,
+                (amount, amount, prog_add, user_id),
             )
         else:
             conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (amount, user_id))
@@ -245,6 +277,7 @@ def enrich_case(case: dict) -> dict:
                 "value": p["value"],
                 "rarity": p["rarity"],
                 "emoji": p["emoji"],
+                "image": "",
                 "kind": "stars",
                 "weight": p["weight"],
             })
@@ -272,7 +305,11 @@ def build_state(user_id: int, username: str = "", first_name: str = "") -> dict:
             "first_name": u["first_name"],
             "stars": u["stars"],
             "deposited_stars": u["deposited_stars"],
+            "referrals": u["referrals"],
+            "activity_progress": u["activity_progress"],
+            "activity_claimed": u["activity_claimed"],
             "daily_remaining_seconds": daily_rem,
+            "referral_link": f"https://t.me/{BOT_USERNAME}?start=ref_{u['user_id']}",
             "min_deposit": MIN_DEPOSIT,
         },
         "cases": [enrich_case(c) for c in CASES.values()],
@@ -288,12 +325,24 @@ def build_state(user_id: int, username: str = "", first_name: str = "") -> dict:
 async def register_handlers(dp: Dispatcher) -> None:
     @dp.message(CommandStart())
     async def cmd_start(message: Message):
-        u = ensure_user(message.from_user.id, message.from_user.username or "", message.from_user.first_name or "Player")
-        rows = [[InlineKeyboardButton(text="👑 Открыть NFT Lounge", web_app=WebAppInfo(url=WEBAPP_URL))]]
+        ref_id = None
+        parts = (message.text or "").split(maxsplit=1)
+        if len(parts) == 2 and parts[1].startswith("ref_"):
+            raw = parts[1].replace("ref_", "", 1)
+            if raw.isdigit():
+                ref_id = int(raw)
+
+        u = ensure_user(
+            message.from_user.id,
+            message.from_user.username or "",
+            message.from_user.first_name or "Player",
+            referrer_id=ref_id,
+        )
+        rows = [[InlineKeyboardButton(text="⚡ Открыть UPGRADERGIFT", web_app=WebAppInfo(url=WEBAPP_URL))]]
         if is_admin(message.from_user.id, message.from_user.username):
             rows.append([InlineKeyboardButton(text="🛠 Админ-панель", callback_data="adm:home")])
         await message.answer(
-            f"✨ <b>LUXURY NFT LOUNGE</b>\n⭐ Баланс: <b>{u['stars']}</b>",
+            f"✨ <b>UPGRADERGIFT LOUNGE</b>\n⭐ Баланс: <b>{u['stars']}</b> • Рефералов: <b>{u['referrals']}</b>",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
             parse_mode="HTML",
         )
@@ -314,7 +363,7 @@ async def register_handlers(dp: Dispatcher) -> None:
         parts = (message.text or "").split()
         if len(parts) == 2 and parts[1].lower() in ("on", "off"):
             set_maint(parts[1].lower() == "on")
-            await message.answer("✅ Готово")
+            await message.answer("✅ Техработы обновлены")
 
     @dp.callback_query(F.data == "adm:home")
     async def cb_admin(call: CallbackQuery):
@@ -341,6 +390,24 @@ async def handle_index(request: web.Request) -> web.Response:
     return web.Response(text=WEBAPP_HTML_PATH.read_text(encoding="utf-8"), content_type="text/html")
 
 
+async def handle_asset(request: web.Request) -> web.Response:
+    name = request.match_info.get("name", "")
+    safe_name = Path(name).name
+    path = WEBAPP_ASSETS_DIR / safe_name
+    if not path.exists() or not path.is_file():
+        return web.Response(status=404)
+    ext = path.suffix.lower()
+    ctype = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".gif": "image/gif",
+        ".svg": "image/svg+xml",
+    }.get(ext, "application/octet-stream")
+    return web.Response(body=path.read_bytes(), content_type=ctype)
+
+
 async def handle_health(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
@@ -361,7 +428,7 @@ async def handle_create_invoice(request: web.Request) -> web.Response:
         return web.json_response({"error": f"Минимум {MIN_DEPOSIT} ⭐"}, status=400)
     link = await bot.create_invoice_link(
         title=f"Пополнение {amount} ⭐",
-        description=f"+{amount} ⭐ на баланс NFT Lounge",
+        description=f"+{amount} ⭐ на баланс UPGRADERGIFT",
         payload=f"stars_deposit:{amount}",
         provider_token="",
         currency="XTR",
@@ -388,7 +455,7 @@ async def handle_open_case(request: web.Request) -> web.Response:
             conn.execute("UPDATE users SET stars = stars + ?, last_daily_spin = ? WHERE user_id = ?", (stars_win, now, user_id))
             conn.commit()
         return web.json_response({
-            "won": {"kind": "stars", "id": picked["id"], "name": picked["name"], "value": stars_win, "rarity": picked["rarity"], "emoji": "⭐"},
+            "won": {"kind": "stars", "id": picked["id"], "name": picked["name"], "value": stars_win, "rarity": picked["rarity"], "emoji": "⭐", "image": ""},
             "state": build_state(user_id),
         })
     if u["stars"] < case["price"]:
@@ -399,17 +466,66 @@ async def handle_open_case(request: web.Request) -> web.Response:
         if picked["kind"] == "stars":
             amt = int(picked["value"])
             conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (amt, user_id))
-            won = {"kind": "stars", "id": picked["id"], "name": picked["name"], "value": amt, "rarity": picked["rarity"], "emoji": picked["emoji"]}
+            won = {"kind": "stars", "id": picked["id"], "name": picked["name"], "value": amt, "rarity": picked["rarity"], "emoji": picked["emoji"], "image": ""}
         else:
             meta = NFT_CATALOG[picked["id"]]
             uid = f"nft_{int(time.time()*1000)}_{random.randint(1000,9999)}"
             conn.execute(
-                "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'stored')",
-                (uid, user_id, meta["id"], meta["name"], meta["value"], meta["rarity"], meta["emoji"]),
+                "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, image, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored')",
+                (uid, user_id, meta["id"], meta["name"], meta["value"], meta["rarity"], meta["emoji"], meta["image"]),
             )
             won = {"kind": "nft", "uid": uid, **meta}
         conn.commit()
     return web.json_response({"won": won, "state": build_state(user_id)})
+
+
+async def handle_daily_spin(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    u = ensure_user(user_id)
+    now = int(time.time())
+    if u["last_daily_spin"] and (now - u["last_daily_spin"]) < DAILY_SPIN_SECONDS:
+        return web.json_response({"error": "Рулетка доступна раз в 24 часа"}, status=400)
+    reward = random.choice([1, 1, 2, 4, 5])
+    with db_conn() as conn:
+        conn.execute("UPDATE users SET stars = stars + ?, last_daily_spin = ? WHERE user_id = ?", (reward, now, user_id))
+        conn.commit()
+    return web.json_response({"reward": reward, "state": build_state(user_id)})
+
+
+async def handle_claim_activity(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    u = ensure_user(user_id)
+    if u["activity_claimed"]:
+        return web.json_response({"error": "Бонус уже получен"}, status=400)
+    if u["activity_progress"] < 100:
+        return web.json_response({"error": "Нужно 100% активности"}, status=400)
+    with db_conn() as conn:
+        conn.execute("UPDATE users SET stars = stars + 10, activity_claimed = 1 WHERE user_id = ?", (user_id,))
+        conn.commit()
+    return web.json_response({"reward": 10, "state": build_state(user_id)})
+
+
+async def handle_buy_item(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    item_id = str(data.get("item_id", ""))
+    meta = NFT_CATALOG.get(item_id)
+    if not meta:
+        return web.json_response({"error": "Подарок не найден"}, status=404)
+    u = ensure_user(user_id)
+    if u["stars"] < meta["value"]:
+        return web.json_response({"error": "Недостаточно звёзд"}, status=400)
+    uid = f"nft_{int(time.time()*1000)}_{random.randint(1000,9999)}"
+    with db_conn() as conn:
+        conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (meta["value"], user_id))
+        conn.execute(
+            "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, image, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored')",
+            (uid, user_id, meta["id"], meta["name"], meta["value"], meta["rarity"], meta["emoji"], meta["image"]),
+        )
+        conn.commit()
+    return web.json_response({"item": {"uid": uid, **meta}, "state": build_state(user_id)})
 
 
 async def handle_upgrade(request: web.Request) -> web.Response:
@@ -428,12 +544,12 @@ async def handle_upgrade(request: web.Request) -> web.Response:
     used_item = None
     if item_uid:
         if item_uid not in inv_map:
-            return web.json_response({"error": "Предмет недоступен для апгрейда"}, status=400)
+            return web.json_response({"error": "Предмет недоступен"}, status=400)
         used_item = inv_map[item_uid]
         base_value += int(used_item["value"])
 
     if base_value <= 0:
-        return web.json_response({"error": "Укажите ставку в звёздах или выберите предмет"}, status=400)
+        return web.json_response({"error": "Выберите предмет в инвентаре или добавьте звёзды"}, status=400)
     if extra_stars > u["stars"]:
         return web.json_response({"error": "Недостаточно звёзд"}, status=400)
 
@@ -449,18 +565,13 @@ async def handle_upgrade(request: web.Request) -> web.Response:
         if won:
             uid = f"nft_{int(time.time()*1000)}_{random.randint(1000,9999)}"
             conn.execute(
-                "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'stored')",
-                (uid, user_id, target["id"], target["name"], target["value"], target["rarity"], target["emoji"]),
+                "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, image, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored')",
+                (uid, user_id, target["id"], target["name"], target["value"], target["rarity"], target["emoji"], target["image"]),
             )
             new_item = {"uid": uid, **target}
         conn.commit()
 
-    return web.json_response({
-        "won": won,
-        "chance": chance,
-        "item": new_item,
-        "state": build_state(user_id),
-    })
+    return web.json_response({"won": won, "chance": chance, "item": new_item, "state": build_state(user_id)})
 
 
 async def handle_sell_item(request: web.Request) -> web.Response:
@@ -511,7 +622,7 @@ async def handle_redeem_promo(request: web.Request) -> web.Response:
             return web.json_response({"error": "Промокод не найден"}, status=404)
         used_by = json.loads(row["used_by"] or "[]")
         if user_id in used_by or code in u["used_promos"]:
-            return web.json_response({"error": "Вы уже активировали этот промокод"}, status=400)
+            return web.json_response({"error": "Промокод уже активирован"}, status=400)
         if len(used_by) >= int(row["max_uses"]):
             return web.json_response({"error": "Лимит активаций исчерпан"}, status=400)
         used_by.append(user_id)
@@ -537,10 +648,14 @@ async def main() -> None:
     app = web.Application()
     app["bot"] = bot
     app.router.add_get("/", handle_index)
+    app.router.add_get("/assets/{name}", handle_asset)
     app.router.add_get("/health", handle_health)
     app.router.add_get("/api/state", handle_state)
     app.router.add_post("/api/create_invoice", handle_create_invoice)
     app.router.add_post("/api/open_case", handle_open_case)
+    app.router.add_post("/api/daily_spin", handle_daily_spin)
+    app.router.add_post("/api/claim_activity", handle_claim_activity)
+    app.router.add_post("/api/buy_item", handle_buy_item)
     app.router.add_post("/api/upgrade", handle_upgrade)
     app.router.add_post("/api/sell_item", handle_sell_item)
     app.router.add_post("/api/withdraw_item", handle_withdraw_item)
