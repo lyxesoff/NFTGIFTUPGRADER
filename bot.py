@@ -367,6 +367,27 @@ def build_state(user_id: int, username: str = "", first_name: str = "") -> dict:
     }
 
 
+def _craft_bounds(total_value: int, catalog_values: list[int]) -> tuple[int, int]:
+    if total_value < 150:
+        min_floor = 15
+        max_cap = max(100, int(total_value * 1.4))
+    elif total_value < 500:
+        min_floor = max(50, int(total_value * 0.25))
+        max_cap = max(385, int(total_value * 1.5))
+    elif total_value < 1500:
+        min_floor = max(359, int(total_value * 0.45))
+        max_cap = max(3386, int(total_value * 1.8))
+    else:
+        min_floor = max(385, int(total_value * 0.55))
+        max_cap = max(5643, int(total_value * 2.0))
+
+    if catalog_values:
+        valid_floors = [v for v in sorted(set(catalog_values)) if v <= max(min_floor, int(total_value * 0.5))]
+        if valid_floors and total_value >= 200:
+            min_floor = max(min_floor, valid_floors[-1])
+    return min_floor, max_cap
+
+
 async def register_handlers(dp: Dispatcher) -> None:
     @dp.message(CommandStart())
     async def cmd_start(message: Message):
@@ -676,21 +697,25 @@ async def handle_craft(request: web.Request) -> web.Response:
 
     total_value = sum(int(inv_map[uid]["value"]) for uid in uids)
     all_items = list(ITEM_CATALOG.values())
-    cheaper = [x for x in all_items if x["value"] < total_value]
-    equal_or_higher = [x for x in all_items if x["value"] >= total_value]
+    min_floor, max_cap = _craft_bounds(total_value, [int(x["value"]) for x in all_items])
 
-    # Чаще всего дропает ниже стоимости депозита (78% дешевле, 14% около/чуть выше, 8% дорогой NFT)
+    lower_pool = [x for x in all_items if min_floor <= int(x["value"]) < total_value]
+    if not lower_pool:
+        lower_pool = [x for x in all_items if int(x["value"]) < total_value] or all_items
+
+    mid_pool = [x for x in all_items if total_value <= int(x["value"]) <= max_cap]
+    high_pool = [x for x in NFT_CATALOG.values() if int(x["value"]) > total_value] or list(NFT_CATALOG.values())
+
     roll = random.random()
-    if roll < 0.78 and cheaper:
-        weights = [1.0 / max(1, (total_value - x["value"]) + 10) for x in cheaper]
-        picked = random.choices(cheaper, weights=weights, k=1)[0]
-    elif roll < 0.92 and equal_or_higher:
-        candidates = [x for x in equal_or_higher if x["value"] <= total_value * 1.4] or equal_or_higher
-        picked = random.choice(candidates)
+    if roll < 0.78:
+        weights = [1.0 / max(1, total_value - int(x["value"]) + 15) for x in lower_pool]
+        picked = random.choices(lower_pool, weights=weights, k=1)[0]
+    elif roll < 0.92 and mid_pool:
+        weights = [1.0 / max(1, int(x["value"]) - total_value + 25) for x in mid_pool]
+        picked = random.choices(mid_pool, weights=weights, k=1)[0]
     else:
-        expensive = [x for x in NFT_CATALOG.values() if x["value"] > total_value] or list(NFT_CATALOG.values())
-        weights = [1.0 / max(1, x["value"]) for x in expensive]
-        picked = random.choices(expensive, weights=weights, k=1)[0]
+        weights = [1.0 / max(1, int(x["value"])) for x in high_pool]
+        picked = random.choices(high_pool, weights=weights, k=1)[0]
 
     kind = "nft" if picked["id"] in NFT_CATALOG else "gift"
     new_uid = f"{kind}_{int(time.time()*1000)}_{random.randint(1000,9999)}"
@@ -708,10 +733,12 @@ async def handle_craft(request: web.Request) -> web.Response:
         conn.commit()
 
     won = {"kind": kind, "uid": new_uid, **picked}
-    is_top_drop = kind == "nft" and picked["value"] >= total_value
+    is_top_drop = kind == "nft" and int(picked["value"]) >= total_value
     return web.json_response({
         "won": won,
         "total_value": total_value,
+        "min_floor": min_floor,
+        "max_cap": max_cap,
         "is_top_drop": is_top_drop,
         "state": build_state(user_id),
     })
