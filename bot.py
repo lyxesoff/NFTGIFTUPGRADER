@@ -41,11 +41,12 @@ WEBAPP_HTML_PATH = WEBAPP_DIR / "index.html"
 WEBAPP_ASSETS_DIR = WEBAPP_DIR / "assets"
 
 if not BOT_TOKEN:
-    raise RuntimeError("Не задан BOT_TOKEN")
+    raise RuntimeError("BOT_TOKEN missing")
 
 MAINTENANCE_TEXT = "упс извините в програме проходят тех роботи"
 ALLOWED_PROMO_LIMITS = (1, 5, 30, 100)
 WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600
+DAILY_SPIN_SECONDS = 24 * 3600
 
 PROMO_CODES: dict[str, int] = {
     "VIP100": 100,
@@ -54,6 +55,7 @@ PROMO_CODES: dict[str, int] = {
 }
 
 NFT_CATALOG: dict[str, dict] = {
+    "cake": {"id": "cake", "name": "ТОРТИК", "value": 50, "rarity": "Common", "emoji": "🎂"},
     "ring": {"id": "ring", "name": "RING", "value": 150, "rarity": "Epic", "emoji": "💍"},
     "diamond": {"id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎"},
     "vice_cream": {"id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦"},
@@ -88,7 +90,7 @@ NFT_CATALOG: dict[str, dict] = {
 }
 
 NFT_ONLY_CATALOG: dict[str, dict] = {
-    k: v for k, v in NFT_CATALOG.items() if k not in ("ring", "diamond")
+    k: v for k, v in NFT_CATALOG.items() if k not in ("ring", "diamond", "cake")
 }
 
 CASES: dict[str, dict] = {
@@ -121,6 +123,13 @@ CASES: dict[str, dict] = {
     },
 }
 
+DAILY_POOL = [
+    {"id": "heart", "label": "Сердечко", "emoji": "🤍", "kind": "heart", "value": 0, "weight": 35},
+    {"id": "star_1", "label": "+1 Звезда", "emoji": "⭐", "kind": "stars", "value": 1, "weight": 40},
+    {"id": "star_4", "label": "+4 Звезды", "emoji": "🌟", "kind": "stars", "value": 4, "weight": 20},
+    {"id": "cake_gift", "label": "Тортик", "emoji": "🎂", "kind": "nft", "nft_id": "cake", "value": 50, "weight": 5},
+]
+
 ADMIN_PROMO_DRAFTS: dict[int, dict] = {}
 ADMIN_AWAITING_INPUT: dict[int, str] = {}
 
@@ -143,12 +152,26 @@ def init_db():
             username TEXT DEFAULT '',
             first_name TEXT DEFAULT '',
             stars INTEGER DEFAULT 0,
+            deposited_stars INTEGER DEFAULT 0,
+            activity_progress INTEGER DEFAULT 25,
+            activity_claimed INTEGER DEFAULT 0,
+            last_daily_spin INTEGER DEFAULT 0,
             referrer_id INTEGER DEFAULT NULL,
             used_promos TEXT DEFAULT '[]',
             created_at INTEGER DEFAULT 0
         )
         """
     )
+    cols = [r[1] for r in cur.execute("PRAGMA table_info(users)").fetchall()]
+    if "deposited_stars" not in cols:
+        cur.execute("ALTER TABLE users ADD COLUMN deposited_stars INTEGER DEFAULT 0")
+    if "activity_progress" not in cols:
+        cur.execute("ALTER TABLE users ADD COLUMN activity_progress INTEGER DEFAULT 25")
+    if "activity_claimed" not in cols:
+        cur.execute("ALTER TABLE users ADD COLUMN activity_claimed INTEGER DEFAULT 0")
+    if "last_daily_spin" not in cols:
+        cur.execute("ALTER TABLE users ADD COLUMN last_daily_spin INTEGER DEFAULT 0")
+
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS inventory (
@@ -232,8 +255,12 @@ def ensure_user(user_id: int, username: str = "", first_name: str = "", ref_id: 
                 valid_ref = ref_id
         cur.execute(
             """
-            INSERT INTO users (user_id, username, first_name, stars, referrer_id, used_promos, created_at)
-            VALUES (?, ?, ?, 0, ?, '[]', ?)
+            INSERT INTO users (
+                user_id, username, first_name, stars, deposited_stars,
+                activity_progress, activity_claimed, last_daily_spin,
+                referrer_id, used_promos, created_at
+            )
+            VALUES (?, ?, ?, 0, 0, 25, 0, 0, ?, '[]', ?)
             """,
             (user_id, username or "", first_name or "Player", valid_ref, now),
         )
@@ -280,6 +307,10 @@ def ensure_user(user_id: int, username: str = "", first_name: str = "", ref_id: 
         "username": row["username"],
         "first_name": row["first_name"],
         "stars": row["stars"],
+        "deposited_stars": row["deposited_stars"] or 0,
+        "activity_progress": row["activity_progress"] if row["activity_progress"] is not None else 25,
+        "activity_claimed": bool(row["activity_claimed"]),
+        "last_daily_spin": row["last_daily_spin"] or 0,
         "referrer_id": row["referrer_id"],
         "referrals_count": ref_count,
         "used_promos": json.loads(row["used_promos"] or "[]"),
@@ -405,7 +436,7 @@ async def notify_admins(bot: Bot, text: str):
     try:
         await bot.send_message(ADMIN_ID, text, parse_mode="HTML")
     except Exception as exc:
-        logging.warning("Не удалось отправить сообщение админу %s: %s", ADMIN_ID, exc)
+        logging.warning("Admin notify error %s: %s", ADMIN_ID, exc)
 
 
 def admin_panel_kb() -> InlineKeyboardMarkup:
@@ -750,14 +781,14 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
         if payload.startswith("stars_deposit:"):
             try:
                 amount = int(payload.split(":", 1)[1])
-                if amount >= MIN_DEPOSIT:
+                if amount >= 50:
                     await pre_checkout_query.answer(ok=True)
                     return
             except ValueError:
                 pass
         await pre_checkout_query.answer(
             ok=False,
-            error_message=f"Минимальное пополнение — {MIN_DEPOSIT} звёзд.",
+            error_message="Некорректная сумма пополнения.",
         )
 
     @dp.message(F.successful_payment)
@@ -768,7 +799,16 @@ async def register_bot_handlers(dp: Dispatcher, bot: Bot):
         u = ensure_user(uid, message.from_user.username or "", message.from_user.first_name or "Player")
 
         conn = db_conn()
-        conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (amount, uid))
+        conn.execute(
+            """
+            UPDATE users
+            SET stars = stars + ?,
+                deposited_stars = deposited_stars + ?,
+                activity_progress = MIN(100, activity_progress + 15)
+            WHERE user_id = ?
+            """,
+            (amount, amount, uid),
+        )
         ref_id = u.get("referrer_id")
         if ref_id:
             bonus = max(1, amount // 10)
@@ -830,18 +870,27 @@ def build_app_state(user_id: int, username: str = "", first_name: str = "") -> d
         rem = max(0, (it["withdraw_until"] or now) - now) if it["status"] == "withdrawing" else 0
         inv_payload.append({**it, "remaining_seconds": rem})
 
+    daily_rem = max(0, (u["last_daily_spin"] + DAILY_SPIN_SECONDS) - now) if u["last_daily_spin"] else 0
+    shop_items = sorted(list(NFT_CATALOG.values()), key=lambda x: x["value"])
+
     return {
         "user": {
             "id": u["user_id"],
             "username": u["username"],
             "first_name": u["first_name"],
             "stars": u["stars"],
+            "deposited_stars": u["deposited_stars"],
+            "activity_progress": u["activity_progress"],
+            "activity_claimed": u["activity_claimed"],
+            "daily_remaining_seconds": daily_rem,
             "referrals_count": u["referrals_count"],
             "min_deposit": MIN_DEPOSIT,
         },
         "cases": cases_payload,
         "inventory": inv_payload,
         "catalog": list(NFT_CATALOG.values()),
+        "shop_items": shop_items,
+        "daily_pool": DAILY_POOL,
         "server_now": now,
     }
 
@@ -877,9 +926,9 @@ async def handle_api_create_invoice(request: web.Request) -> web.Response:
     user_id = int(data.get("user_id", 0))
     amount = int(data.get("amount", 0))
 
-    if user_id <= 0 or amount < MIN_DEPOSIT:
+    if user_id <= 0 or amount < 50:
         return web.json_response(
-            {"error": f"Минимальная сумма пополнения — {MIN_DEPOSIT} ⭐"},
+            {"error": "Минимальная сумма пополнения — 50 ⭐"},
             status=400,
         )
 
@@ -913,7 +962,10 @@ async def handle_api_open_case(request: web.Request) -> web.Response:
         )
 
     conn = db_conn()
-    conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (price, user_id))
+    conn.execute(
+        "UPDATE users SET stars = stars - ?, activity_progress = MIN(100, activity_progress + 5) WHERE user_id = ?",
+        (price, user_id),
+    )
 
     if case_id == "nft_gold":
         pool = [
@@ -1027,11 +1079,39 @@ async def handle_api_sell(request: web.Request) -> web.Response:
     return web.json_response({"sold_stars": sell_stars, "state": build_app_state(user_id)})
 
 
+async def handle_api_buy_shop(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    item_id = str(data.get("item_id", ""))
+    tgt = NFT_CATALOG.get(item_id)
+    if user_id <= 0 or not tgt:
+        return web.json_response({"error": "Товар не найден"}, status=404)
+    u = ensure_user(user_id)
+    price = int(tgt["value"])
+    if u["stars"] < price:
+        return web.json_response({"error": f"Недостаточно звёзд! Нужно {price} ⭐"}, status=400)
+
+    item_uid = f"nft_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
+    conn = db_conn()
+    conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (price, user_id))
+    conn.execute(
+        """
+        INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'stored')
+        """,
+        (item_uid, user_id, tgt["id"], tgt["name"], tgt["value"], tgt["rarity"], tgt["emoji"]),
+    )
+    conn.commit()
+    conn.close()
+    return web.json_response({"bought": tgt, "uid": item_uid, "state": build_app_state(user_id)})
+
+
 async def handle_api_upgrade(request: web.Request) -> web.Response:
     data = await request.json()
     user_id = int(data.get("user_id", 0))
     source_uid = str(data.get("source_uid", ""))
     target_id = str(data.get("target_id", ""))
+    custom_chance = data.get("chance")
 
     u = ensure_user(user_id)
     src = next((x for x in u["inventory"] if x["uid"] == source_uid), None)
@@ -1044,11 +1124,27 @@ async def handle_api_upgrade(request: web.Request) -> web.Response:
     if tgt["value"] <= src["value"]:
         return web.json_response({"error": "Цель должна быть дороже текущего NFT"}, status=400)
 
-    chance = round(max(5.0, min(85.0, (src["value"] / tgt["value"]) * 95.0)), 1)
-    success = False
+    base_chance = (src["value"] / tgt["value"]) * 95.0
+    if custom_chance is not None:
+        try:
+            chance = round(max(1.0, min(85.0, float(custom_chance))), 2)
+        except (ValueError, TypeError):
+            chance = round(max(5.0, min(85.0, base_chance)), 2)
+    else:
+        chance = round(max(5.0, min(85.0, base_chance)), 2)
+
+    success = random.uniform(0, 100) < chance
 
     conn = db_conn()
-    conn.execute("DELETE FROM inventory WHERE item_uid = ? AND user_id = ?", (source_uid, user_id))
+    conn.execute(
+        "DELETE FROM inventory WHERE item_uid = ? AND user_id = ?",
+        (source_uid, user_id),
+    )
+    conn.execute(
+        "UPDATE users SET activity_progress = MIN(100, activity_progress + 5) WHERE user_id = ?",
+        (user_id,),
+    )
+    new_item_uid = None
     if success:
         new_item_uid = f"nft_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
         conn.execute(
@@ -1066,6 +1162,7 @@ async def handle_api_upgrade(request: web.Request) -> web.Response:
             "success": success,
             "chance": chance,
             "target": tgt,
+            "new_uid": new_item_uid,
             "state": build_app_state(user_id),
         }
     )
@@ -1125,10 +1222,10 @@ async def handle_api_upgrade_items(request: web.Request) -> web.Response:
         "inventory_items": stored_items,
         "targets": targets,
         "theme": {
-            "accent": "#38bdf8",
-            "accent_strong": "#2563eb",
-            "bg_deep": "#060d18",
-            "panel": "#0b192c",
+            "accent": "#8b5cf6",
+            "accent_strong": "#6d28d9",
+            "bg_deep": "#090814",
+            "panel": "#131124",
         },
     })
 
@@ -1141,6 +1238,61 @@ async def handle_api_promo(request: web.Request) -> web.Response:
     if not ok:
         return web.json_response({"error": msg}, status=400)
     return web.json_response({"bonus": bonus, "state": build_app_state(user_id)})
+
+
+async def handle_api_daily_spin(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    if user_id <= 0:
+        return web.json_response({"error": "Invalid user_id"}, status=400)
+
+    u = ensure_user(user_id)
+    now = int(time.time())
+    last_spin = int(u.get("last_daily_spin") or 0)
+    if last_spin and (now - last_spin) < DAILY_SPIN_SECONDS:
+        rem = DAILY_SPIN_SECONDS - (now - last_spin)
+        return web.json_response({"error": "Ежедневная рулетка ещё на кулдауне", "remaining_seconds": rem}, status=400)
+
+    weights = [max(1, int(item.get("weight", 1))) for item in DAILY_POOL]
+    picked = random.choices(DAILY_POOL, weights=weights, k=1)[0]
+
+    conn = db_conn()
+    conn.execute("UPDATE users SET last_daily_spin = ? WHERE user_id = ?", (now, user_id))
+    if picked["kind"] == "stars":
+        conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (int(picked["value"]), user_id))
+    elif picked["kind"] == "nft":
+        nft_meta = NFT_CATALOG.get(picked.get("nft_id", "cake"))
+        if nft_meta:
+            item_uid = f"nft_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
+            conn.execute(
+                """
+                INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'stored')
+                """,
+                (item_uid, user_id, nft_meta["id"], nft_meta["name"], nft_meta["value"], nft_meta["rarity"], nft_meta["emoji"]),
+            )
+    conn.commit()
+    conn.close()
+
+    return web.json_response({"prize": picked, "state": build_app_state(user_id)})
+
+
+async def handle_api_claim_activity(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    if user_id <= 0:
+        return web.json_response({"error": "Invalid user_id"}, status=400)
+    u = ensure_user(user_id)
+    if u.get("activity_claimed"):
+        return web.json_response({"error": "Бонус уже получен"}, status=400)
+    if int(u.get("activity_progress") or 0) < 100:
+        return web.json_response({"error": "Нужно 100% прогресса активности"}, status=400)
+
+    conn = db_conn()
+    conn.execute("UPDATE users SET stars = stars + 10, activity_claimed = 1 WHERE user_id = ?", (user_id,))
+    conn.commit()
+    conn.close()
+    return web.json_response({"bonus": 10, "state": build_app_state(user_id)})
 
 
 async def handle_asset_file(request: web.Request) -> web.Response:
@@ -1179,10 +1331,13 @@ async def main():
     app.router.add_post("/api/create_invoice", handle_api_create_invoice)
     app.router.add_post("/api/open_case", handle_api_open_case)
     app.router.add_post("/api/sell", handle_api_sell)
+    app.router.add_post("/api/buy_shop", handle_api_buy_shop)
     app.router.add_post("/api/upgrade", handle_api_upgrade)
     app.router.add_post("/api/withdraw", handle_api_withdraw)
     app.router.add_get("/api/upgrade_items", handle_api_upgrade_items)
     app.router.add_post("/api/promo", handle_api_promo)
+    app.router.add_post("/api/daily_spin", handle_api_daily_spin)
+    app.router.add_post("/api/claim_activity", handle_api_claim_activity)
 
     runner = web.AppRunner(app)
     await runner.setup()
