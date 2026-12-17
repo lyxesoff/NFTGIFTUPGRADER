@@ -42,7 +42,6 @@ WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600
 DAILY_SPIN_SECONDS = 24 * 3600
 DEFAULT_PROMOS = {"VIP100": 100, "LUXURY777": 777, "START50": 50}
 
-# Тимчасові ціни простих подарунків — підстав свої зі скріншотів
 GIFT_CATALOG = {
     "teddy_bear": {"id": "teddy_bear", "name": "Teddy Bear", "value": 15, "rarity": "Common", "emoji": "🧸", "image": "/assets/Teddy%20Bear.webp"},
     "heart": {"id": "heart", "name": "Heart", "value": 15, "rarity": "Common", "emoji": "❤️", "image": "/assets/Heart.webp"},
@@ -109,15 +108,14 @@ CASES = {
     "case_5050": {
         "id": "case_5050",
         "title": "50/50",
-        "subtitle": "Мишка • Сердечко • NFT Статуя Свободы",
+        "subtitle": "Мишка • Сердечко • NFT Статуя (10%)",
         "price": 49,
         "badge": "49 ⭐",
-        "image": "/assets/case5050.png",
-        "is_5050": True,
+        "image": "/assets/case5050.webp",
         "pool": [
-            {"kind": "gift", "id": "teddy_bear", "weight": 50},
-            {"kind": "gift", "id": "heart", "weight": 50},
-            {"kind": "nft", "id": "quarterback", "weight": 50},
+            {"kind": "gift", "id": "teddy_bear", "weight": 45},
+            {"kind": "gift", "id": "heart", "weight": 45},
+            {"kind": "nft", "id": "quarterback", "weight": 10},
         ],
     },
     "random_box": {
@@ -364,6 +362,7 @@ def build_state(user_id: int, username: str = "", first_name: str = "") -> dict:
             for it in u["inventory"]
         ],
         "shop_items": sorted(NFT_CATALOG.values(), key=lambda x: x["value"]),
+        "craft_pool": sorted(ITEM_CATALOG.values(), key=lambda x: x["value"]),
         "server_now": now,
     }
 
@@ -594,19 +593,12 @@ async def handle_open_case(request: web.Request) -> web.Response:
         easter_bonus = 15
 
     pool = case["pool"]
-    if case.get("is_5050"):
-        side = random.choice(["left", "right"])
-        if side == "left":
-            picked = random.choice([p for p in pool if p["id"] in ("teddy_bear", "heart")])
-        else:
-            picked = next(p for p in pool if p["id"] == "quarterback")
-    elif case.get("block_nft_drop"):
+    if case.get("block_nft_drop"):
         pool = [p for p in pool if p["kind"] != "nft" and p.get("weight", 0) > 0]
-        picked = random.choices(pool, weights=[p["weight"] for p in pool], k=1)[0]
     else:
         pool = [p for p in pool if p.get("weight", 0) > 0]
-        picked = random.choices(pool, weights=[p["weight"] for p in pool], k=1)[0]
 
+    picked = random.choices(pool, weights=[p["weight"] for p in pool], k=1)[0]
     meta = ITEM_CATALOG[picked["id"]]
 
     with db_conn() as conn:
@@ -664,50 +656,63 @@ async def handle_buy_item(request: web.Request) -> web.Response:
     return web.json_response({"item": {"uid": uid, **meta}, "state": build_state(user_id)})
 
 
-async def handle_upgrade(request: web.Request) -> web.Response:
+async def handle_craft(request: web.Request) -> web.Response:
     data = await request.json()
     user_id = int(data.get("user_id", 0))
-    target_id = str(data.get("target_id", ""))
-    item_uid = str(data.get("item_uid", "") or "")
-    extra_stars = max(0, int(data.get("extra_stars", 0) or 0))
-    target = ITEM_CATALOG.get(target_id)
-    if user_id <= 0 or not target:
-        return web.json_response({"error": "Выберите цель для апгрейда"}, status=400)
+    raw_uids = data.get("item_uids") or []
+    if user_id <= 0 or not isinstance(raw_uids, list):
+        return web.json_response({"error": "Неверный запрос"}, status=400)
+
+    uids = [str(u) for u in raw_uids if u]
+    if len(uids) < 3:
+        return web.json_response({"error": "Нужно минимум 3 предмета в слотах"}, status=400)
+    if len(uids) > 9:
+        return web.json_response({"error": "Максимум 9 слотов для крафта"}, status=400)
 
     u = ensure_user(user_id)
     inv_map = {it["uid"]: it for it in u["inventory"] if it["status"] == "stored"}
-    base_value = extra_stars
-    used_item = None
-    if item_uid:
-        if item_uid not in inv_map:
-            return web.json_response({"error": "Предмет недоступен"}, status=400)
-        used_item = inv_map[item_uid]
-        base_value += int(used_item["value"])
+    if len(set(uids)) != len(uids) or any(uid not in inv_map for uid in uids):
+        return web.json_response({"error": "Один или несколько предметов недоступны"}, status=400)
 
-    if base_value <= 0:
-        return web.json_response({"error": "Выберите предмет в инвентаре или добавьте звёзды"}, status=400)
-    if extra_stars > u["stars"]:
-        return web.json_response({"error": "Недостаточно звёзд"}, status=400)
+    total_value = sum(int(inv_map[uid]["value"]) for uid in uids)
+    all_items = list(ITEM_CATALOG.values())
+    cheaper = [x for x in all_items if x["value"] < total_value]
+    equal_or_higher = [x for x in all_items if x["value"] >= total_value]
 
-    chance = max(5.0, min(85.0, round((base_value / max(1, target["value"])) * 78.0, 2)))
-    win_zone_deg = (chance / 100.0) * 360.0
-    won = False
-    empty_start = min(335.0, win_zone_deg + 18.0)
-    empty_end = 352.0
-    stop_angle = round(random.uniform(empty_start, empty_end), 2) if empty_end > empty_start else 270.0
+    # Чаще всего дропает ниже стоимости депозита (78% дешевле, 14% около/чуть выше, 8% дорогой NFT)
+    roll = random.random()
+    if roll < 0.78 and cheaper:
+        weights = [1.0 / max(1, (total_value - x["value"]) + 10) for x in cheaper]
+        picked = random.choices(cheaper, weights=weights, k=1)[0]
+    elif roll < 0.92 and equal_or_higher:
+        candidates = [x for x in equal_or_higher if x["value"] <= total_value * 1.4] or equal_or_higher
+        picked = random.choice(candidates)
+    else:
+        expensive = [x for x in NFT_CATALOG.values() if x["value"] > total_value] or list(NFT_CATALOG.values())
+        weights = [1.0 / max(1, x["value"]) for x in expensive]
+        picked = random.choices(expensive, weights=weights, k=1)[0]
+
+    kind = "nft" if picked["id"] in NFT_CATALOG else "gift"
+    new_uid = f"{kind}_{int(time.time()*1000)}_{random.randint(1000,9999)}"
 
     with db_conn() as conn:
-        if extra_stars > 0:
-            conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (extra_stars, user_id))
-        if used_item:
-            conn.execute("DELETE FROM inventory WHERE item_uid = ? AND user_id = ?", (used_item["uid"], user_id))
+        placeholders = ",".join("?" for _ in uids)
+        conn.execute(
+            f"DELETE FROM inventory WHERE user_id = ? AND status = 'stored' AND item_uid IN ({placeholders})",
+            [user_id, *uids],
+        )
+        conn.execute(
+            "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, image, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored')",
+            (new_uid, user_id, picked["id"], picked["name"], picked["value"], picked["rarity"], picked["emoji"], picked["image"]),
+        )
         conn.commit()
 
+    won = {"kind": kind, "uid": new_uid, **picked}
+    is_top_drop = kind == "nft" and picked["value"] >= total_value
     return web.json_response({
         "won": won,
-        "chance": chance,
-        "stop_angle": stop_angle,
-        "item": None,
+        "total_value": total_value,
+        "is_top_drop": is_top_drop,
         "state": build_state(user_id),
     })
 
@@ -795,7 +800,7 @@ async def main() -> None:
     app.router.add_post("/api/open_case", handle_open_case)
     app.router.add_post("/api/claim_activity", handle_claim_activity)
     app.router.add_post("/api/buy_item", handle_buy_item)
-    app.router.add_post("/api/upgrade", handle_upgrade)
+    app.router.add_post("/api/craft", handle_craft)
     app.router.add_post("/api/sell_item", handle_sell_item)
     app.router.add_post("/api/withdraw_item", handle_withdraw_item)
     app.router.add_post("/api/redeem_promo", handle_redeem_promo)
