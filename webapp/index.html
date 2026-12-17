@@ -163,40 +163,92 @@
     }
     .progress-fill { height: 100%; background: linear-gradient(90deg, var(--violet), #c084fc); }
 
-    /* Профиль */
-    .profile-top { display: flex; align-items: center; gap: 12px; }
-    .avatar {
-      width: 58px; height: 58px; border-radius: 16px;
+    /* Новый профиль UPGRADERGIFT (без рулетки) */
+    .ug-profile-card {
+      background: linear-gradient(160deg, rgba(42, 30, 82, 0.94), rgba(16, 13, 30, 0.98));
+      border: 1px solid rgba(167, 139, 250, 0.25);
+      border-radius: 20px;
+      padding: 16px;
+      margin-bottom: 12px;
+      position: relative;
+      overflow: hidden;
+    }
+    .ug-profile-card::after {
+      content: "";
+      position: absolute;
+      top: -40px;
+      right: -35px;
+      width: 170px;
+      height: 170px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(147, 51, 234, 0.38), transparent 70%);
+      pointer-events: none;
+    }
+    .ug-user-row { display: flex; align-items: center; gap: 14px; position: relative; z-index: 1; }
+    .ug-avatar {
+      width: 66px; height: 66px; border-radius: 16px; flex-shrink: 0;
       background: linear-gradient(135deg, var(--violet), #38bdf8);
-      display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 900;
+      border: 1px solid rgba(255,255,255,0.16);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px; font-weight: 900; overflow: hidden;
     }
-    .stats-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-    .stat-box {
-      padding: 12px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--border);
-      text-align: center;
-    }
-    .row-inp { display: flex; gap: 8px; margin-top: 8px; }
-    .inp {
-      flex: 1; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
-      background: #0d0a1c; color: #fff; font-size: 13px;
-    }
-    .btn-gold {
-      padding: 10px 16px; border-radius: 12px; border: none;
-      background: linear-gradient(90deg, #eab308, #facc15); color: #141126;
-      font-weight: 900; font-size: 12px; cursor: pointer;
-    }
-    .quick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 10px; }
-    .quick-btn {
-      padding: 9px 4px; border-radius: 12px; border: 1px solid var(--border);
-      background: var(--panel-2); color: #fff; font-size: 12px; font-weight: 800; cursor: pointer;
-    }
+    .ug-name { font-size: 20px; font-weight: 900; line-height: 1.15; }
+    .ug-handle { font-size: 13px; color: #c4bddf; margin-top: 2px; }
+    .ug-id { font-size: 11px; color: #8c85ab; margin-top: 2px; }
 
-    .wheel-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
-    .wheel-cell {
-      padding: 12px 6px; border-radius: 12px; text-align: center; font-size: 12px; font-weight: 800;
-      background: var(--panel-2); border: 1px solid var(--border);
+    .ug-stats-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; position: relative; z-index: 1; }
+    .ug-stat {
+      border-radius: 15px; padding: 13px 10px; text-align: center;
+      background: rgba(19, 16, 35, 0.88); border: 1px solid rgba(255,255,255,0.08);
     }
-    .wheel-cell.active { border-color: #a855f7; box-shadow: 0 0 14px rgba(168, 85, 247, 0.55); }
+    .ug-stat.gold {
+      background: linear-gradient(135deg, rgba(154, 110, 24, 0.45), rgba(32, 24, 18, 0.92));
+      border-color: rgba(250, 204, 21, 0.35);
+    }
+    .ug-stat-label { font-size: 12px; color: #cbd5e1; margin-bottom: 4px; }
+    .ug-stat-val { font-size: 22px; font-weight: 900; }
+
+    .ug-note {
+      margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+      background: rgba(10, 8, 20, 0.72); border: 1px solid rgba(255,255,255,0.06);
+      font-size: 12px; color: #a7a1c2; text-align: center; position: relative; z-index: 1;
+    }
+    .ug-label { font-size: 13px; font-weight: 700; color: #dcd7ee; margin: 14px 0 7px; position: relative; z-index: 1; }
+    .ug-row { display: flex; gap: 8px; align-items: center; position: relative; z-index: 1; }
+    .ug-inp {
+      flex: 1; height: 44px; padding: 0 13px; border-radius: 12px;
+      background: rgba(14, 11, 27, 0.94); border: 1px solid var(--border);
+      color: #fff; font-size: 13px; outline: none;
+    }
+    .ug-btn-gold {
+      height: 44px; padding: 0 16px; border-radius: 12px; border: none;
+      background: linear-gradient(90deg, #d4a448, #f3cb78);
+      color: #17120a; font-weight: 900; font-size: 12px; cursor: pointer; white-space: nowrap;
+    }
+    .ug-icon-btn {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: rgba(24, 20, 44, 0.94); border: 1px solid var(--border);
+      color: #e2ddf5; font-size: 16px; cursor: pointer; flex-shrink: 0;
+    }
+    .ug-btn-purple {
+      width: 100%; height: 46px; margin-top: 12px; border-radius: 14px; border: none;
+      background: linear-gradient(90deg, #6d3fd6, #8754f2);
+      color: #fff; font-weight: 800; font-size: 14px; cursor: pointer;
+      box-shadow: 0 8px 24px rgba(109, 63, 214, 0.35); position: relative; z-index: 1;
+    }
+    .ug-dep-head { margin-top: 16px; font-size: 13px; font-weight: 800; color: #facc15; position: relative; z-index: 1; }
+    .ug-quick-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 9px; position: relative; z-index: 1; }
+    .ug-quick-btn {
+      height: 42px; border-radius: 12px;
+      background: rgba(21, 18, 39, 0.94); border: 1px solid rgba(167, 139, 250, 0.18);
+      color: #f8fafc; font-weight: 800; font-size: 12px; cursor: pointer;
+    }
+    .ug-inv-bar {
+      padding: 14px 16px; border-radius: 16px;
+      background: var(--panel); border: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+      font-weight: 800; font-size: 14px;
+    }
 
     /* Модалка кейса */
     #caseModal {
@@ -312,77 +364,66 @@
       </div>
     </div>
 
-    <!-- КЕЙСЫ -->
+    <!-- КЕЙСЫ (включая FREE CASE) -->
     <div class="view" id="view-cases">
       <div style="font-size:18px;font-weight:900;margin-bottom:10px;">Кейсы</div>
       <div class="grid-3" id="casesGrid"></div>
     </div>
 
-    <!-- ПРОФИЛЬ -->
+    <!-- ПРОФИЛЬ (без ежедневной рулетки) -->
     <div class="view" id="view-profile">
-      <div class="card-box">
-        <div class="profile-top">
-          <div class="avatar" id="profAvatar">T</div>
+      <div class="ug-profile-card">
+        <div class="ug-user-row">
+          <div class="ug-avatar" id="ugAvatar">T</div>
           <div>
-            <div style="font-weight:900;font-size:16px;" id="profTitle">Игрок</div>
-            <div style="font-size:12px;color:var(--muted);" id="profHandle">@user • ID: 0</div>
+            <div class="ug-name" id="ugName">T1moshckA</div>
+            <div class="ug-handle" id="ugHandle">@huylop</div>
+            <div class="ug-id" id="ugId">ID: 5125109958</div>
           </div>
         </div>
-        <div class="stats-2">
-          <div class="stat-box">
-            <div style="font-size:11px;color:var(--muted);">Баланс</div>
-            <div style="font-size:20px;font-weight:900;color:#facc15;margin-top:3px;">⭐ <span id="profBal">0</span></div>
+
+        <div class="ug-stats-2">
+          <div class="ug-stat gold">
+            <div class="ug-stat-label">⭐ Баланс</div>
+            <div class="ug-stat-val"><span id="ugStars">0</span> ⭐</div>
           </div>
-          <div class="stat-box">
-            <div style="font-size:11px;color:var(--muted);">Рефералов</div>
-            <div style="font-size:20px;font-weight:900;margin-top:3px;" id="profRefs">0</div>
+          <div class="ug-stat">
+            <div class="ug-stat-label">👥 Рефералов</div>
+            <div class="ug-stat-val" id="ugRefs">0</div>
           </div>
         </div>
+
+        <div class="ug-note">Вывод своих подарков без условий по рефералам и пополнению</div>
+
+        <div class="ug-label">Промокод</div>
+        <div class="ug-row">
+          <input class="ug-inp" id="ugPromoInp" placeholder="🏷 Введи код" />
+          <button class="ug-btn-gold" id="ugPromoBtn">Активировать ›</button>
+        </div>
+
+        <div class="ug-label">Реферальная ссылка</div>
+        <div class="ug-row">
+          <input class="ug-inp" id="ugRefInp" readonly />
+          <button class="ug-icon-btn" id="ugCopyRefBtn" title="Копировать">⧉</button>
+          <button class="ug-icon-btn" id="ugShareRefBtn" title="Поделиться">⤴</button>
+        </div>
+
+        <button class="ug-btn-purple" id="ugCheckRefsBtn">🎁 Проверить награды за друзей</button>
+
+        <div class="ug-dep-head">🪙 Пополнено: <span id="ugDepVal">0</span> / <span id="ugMinDepVal">50</span> ⭐</div>
+        <div class="ug-quick-4">
+          <button class="ug-quick-btn" data-amt="50">+50 ⭐</button>
+          <button class="ug-quick-btn" data-amt="150">+150 ⭐</button>
+          <button class="ug-quick-btn" data-amt="500">+500 ⭐</button>
+          <button class="ug-quick-btn" data-amt="1500">+1500 ⭐</button>
+        </div>
       </div>
 
-      <div class="card-box">
-        <div style="font-size:13px;font-weight:800;">Промокод</div>
-        <div class="row-inp">
-          <input class="inp" id="promoInp" placeholder="Введи код (VIP100, START50)" />
-          <button class="btn-gold" id="promoSendBtn">Активировать ›</button>
-        </div>
-
-        <div style="font-size:13px;font-weight:800;margin-top:14px;">Реферальная ссылка</div>
-        <div class="row-inp">
-          <input class="inp" id="refInp" readonly />
-          <button class="pill-btn" id="copyRefBtn">Копировать</button>
-        </div>
-
-        <div style="font-size:12px;color:var(--muted);margin-top:14px;" id="depLine">Пополнено: 0 / 50 ⭐</div>
-        <div class="quick-grid">
-          <button class="quick-btn" data-amt="50">+50 ⭐</button>
-          <button class="quick-btn" data-amt="150">+150 ⭐</button>
-          <button class="quick-btn" data-amt="500">+500 ⭐</button>
-          <button class="quick-btn" data-amt="1500">+1500 ⭐</button>
-        </div>
+      <div class="ug-inv-bar" id="profInvToggle">
+        <span id="profInvTitle">📦 Инвентарь (0)</span>
+        <span id="profInvHint" style="font-size:12px;color:var(--muted);">Пусто ⌄</span>
       </div>
-
-      <div class="card-box">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div style="font-weight:800;font-size:14px;">🎲 Ежедневная рулетка</div>
-          <span class="pill-btn" id="dailyTimer">24 часа</span>
-        </div>
-        <div class="wheel-strip">
-          <div class="wheel-cell">🩷 Сердечко</div>
-          <div class="wheel-cell">+4 ⭐ Звёзды</div>
-          <div class="wheel-cell active">+1 ⭐ Звезда</div>
-          <div class="wheel-cell">🩷 Сердечко</div>
-        </div>
-        <button class="btn-violet" id="spinDailyBtn" style="margin-bottom:0;">Крутить рулетку</button>
-      </div>
-
-      <div class="card-box">
-        <div style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;" id="profInvToggle">
-          <span style="font-weight:800;font-size:14px;" id="profInvTitle">📦 Инвентарь (0)</span>
-          <span style="font-size:12px;color:var(--muted);" id="profInvHint">Открыть ⌄</span>
-        </div>
-        <div id="profInvList" style="margin-top:10px;"></div>
-      </div>
+      <div id="profInvList" style="margin-top:10px;"></div>
     </div>
   </div>
 
@@ -452,7 +493,7 @@
 
     document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => setView(b.dataset.view));
     hdrProfileBtn.onclick = () => setView("profile");
-    hdrPlusBtn.onclick = () => { setView("profile"); promoInp.focus(); };
+    hdrPlusBtn.onclick = () => { setView("profile"); ugPromoInp.focus(); };
     chooseShopBtn.onclick = () => { currentSub = "shop"; renderSubtab(); };
 
     async function loadState() {
@@ -465,13 +506,21 @@
       const u = state.user;
       balVal.textContent = u.stars;
       caseBal.textContent = u.stars;
-      profBal.textContent = u.stars;
-      profRefs.textContent = u.referrals;
-      profTitle.textContent = u.first_name || "Игрок";
-      profHandle.textContent = `@${u.username || "player"} • ID: ${u.id}`;
-      profAvatar.textContent = (u.first_name || "U")[0].toUpperCase();
-      refInp.value = u.referral_link;
-      depLine.textContent = `Пополнено: ${u.deposited_stars} / ${u.min_deposit} ⭐`;
+
+      // Профиль UPGRADERGIFT
+      ugStars.textContent = u.stars;
+      ugRefs.textContent = u.referrals ?? 0;
+      ugName.textContent = u.first_name || "Игрок";
+      ugHandle.textContent = `@${u.username || "player"}`;
+      ugId.textContent = `ID: ${u.id}`;
+      ugRefInp.value = u.referral_link || "";
+      ugDepVal.textContent = u.deposited_stars ?? 0;
+      ugMinDepVal.textContent = u.min_deposit ?? 50;
+      if (user?.photo_url) {
+        ugAvatar.innerHTML = `<img src="${user.photo_url}" alt="avatar" style="width:100%;height:100%;object-fit:cover;" />`;
+      } else {
+        ugAvatar.textContent = (u.first_name || "T")[0].toUpperCase();
+      }
 
       actPct.textContent = `${u.activity_progress}%`;
       actFill.style.width = `${u.activity_progress}%`;
@@ -480,7 +529,7 @@
       const stored = (state.inventory || []).filter(i => i.status === "stored");
       subInvBtn.textContent = `Инвентарь (${stored.length})`;
       profInvTitle.textContent = `📦 Инвентарь (${state.inventory.length})`;
-      profInvHint.textContent = invExpanded ? "Скрыть ⌃" : (state.inventory.length ? "Открыть ⌄" : "Пусто");
+      profInvHint.textContent = invExpanded ? "Скрыть ⌃" : (state.inventory.length ? "Открыть ⌄" : "Пусто ⌄");
 
       const selItem = stored.find(i => i.uid === selectedInvUid) || null;
       leftSlotLabel.textContent = selItem ? `${selItem.name} (${selItem.value} ⭐)` : "Инвентарь пуст";
@@ -648,17 +697,33 @@
       } finally { spinning = false; openCaseBtn.disabled = false; }
     };
 
-    promoSendBtn.onclick = async () => {
-      const code = promoInp.value.trim();
+    ugPromoBtn.onclick = async () => {
+      const code = ugPromoInp.value.trim();
       const r = await fetch("/api/redeem_promo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: user.id, code }) });
       const d = await r.json();
       if (!r.ok) return showToast("⚠️", "Промокод", d.error || "Ошибка");
-      promoInp.value = ""; state = d.state; renderAll(); showToast("🎉", "Активировано", `+${d.reward} ⭐`);
+      ugPromoInp.value = ""; state = d.state; renderAll(); showToast("🎉", "Активировано", `+${d.reward} ⭐`);
     };
 
-    copyRefBtn.onclick = () => { navigator.clipboard?.writeText(refInp.value); showToast("📋", "Скопировано", "Реферальная ссылка скопирована"); };
+    ugCopyRefBtn.onclick = () => { navigator.clipboard?.writeText(ugRefInp.value); showToast("📋", "Скопировано", "Реферальная ссылка скопирована"); };
 
-    document.querySelectorAll(".quick-btn").forEach(b => {
+    ugShareRefBtn.onclick = () => {
+      const url = encodeURIComponent(ugRefInp.value);
+      const text = encodeURIComponent("Залетай в UPGRADERGIFT!");
+      const shareUrl = `https://t.me/share/url?url=${url}&text=${text}`;
+      if (tg?.openTelegramLink) tg.openTelegramLink(shareUrl);
+      else window.open(shareUrl, "_blank");
+    };
+
+    ugCheckRefsBtn.onclick = async () => {
+      const r = await fetch("/api/check_referrals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: user.id }) });
+      const d = await r.json();
+      if (!r.ok) return showToast("⚠️", "Рефералы", d.error || "Ошибка");
+      state = d.state; renderAll();
+      showToast("🎁", "Награды за друзей", d.message || `Рефералов: ${state.user.referrals}`);
+    };
+
+    document.querySelectorAll(".ug-quick-btn").forEach(b => {
       b.onclick = async () => {
         const amt = Number(b.dataset.amt);
         const r = await fetch("/api/create_invoice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: user.id, amount: amt }) });
@@ -669,17 +734,10 @@
       };
     });
 
-    spinDailyBtn.onclick = async () => {
-      const r = await fetch("/api/daily_spin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: user.id }) });
-      const d = await r.json();
-      if (!r.ok) return showToast("⏳", "Рулетка", d.error || "Недоступно");
-      state = d.state; renderAll(); showToast("⭐", "Ежедневная рулетка", `Выпало +${d.reward} ⭐`);
-    };
-
     profInvToggle.onclick = () => { invExpanded = !invExpanded; renderProfileInventory(); };
 
     function renderProfileInventory() {
-      profInvHint.textContent = invExpanded ? "Скрыть ⌃" : (state.inventory.length ? "Открыть ⌄" : "Пусто");
+      profInvHint.textContent = invExpanded ? "Скрыть ⌃" : (state.inventory.length ? "Открыть ⌄" : "Пусто ⌄");
       if (!invExpanded) { profInvList.innerHTML = ""; return; }
       if (!state.inventory.length) { profInvList.innerHTML = `<div style="color:var(--muted);font-size:12px;">Пусто</div>`; return; }
       profInvList.innerHTML = `<div class="grid-3">` + state.inventory.map(it => `
