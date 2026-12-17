@@ -42,7 +42,6 @@ WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600
 DAILY_SPIN_SECONDS = 24 * 3600
 DEFAULT_PROMOS = {"VIP100": 100, "LUXURY777": 777, "START50": 50}
 
-# Тимчасові ціни — підстав свої зі скріншотів
 GIFT_CATALOG = {
     "teddy_bear": {"id": "teddy_bear", "name": "Teddy Bear", "value": 15, "rarity": "Common", "emoji": "🧸", "image": "/assets/Teddy%20Bear.webp"},
     "heart": {"id": "heart", "name": "Heart", "value": 15, "rarity": "Common", "emoji": "❤️", "image": "/assets/Heart.webp"},
@@ -104,6 +103,20 @@ CASES = {
             {"kind": "nft", "id": "tribal_totem", "weight": 22},
             {"kind": "nft", "id": "choco_almond", "weight": 26},
             {"kind": "nft", "id": "spicy_beef", "weight": 28},
+        ],
+    },
+    "case_5050": {
+        "id": "case_5050",
+        "title": "50/50",
+        "subtitle": "Мишка • Сердечко • NFT Статуя Свободы",
+        "price": 200,
+        "badge": "200 ⭐",
+        "image": "/assets/case5050.png",
+        "is_5050": True,
+        "pool": [
+            {"kind": "gift", "id": "teddy_bear", "weight": 50},
+            {"kind": "gift", "id": "heart", "weight": 50},
+            {"kind": "nft", "id": "quarterback", "weight": 50},
         ],
     },
     "random_box": {
@@ -580,12 +593,19 @@ async def handle_open_case(request: web.Request) -> web.Response:
         easter_bonus = 15
 
     pool = case["pool"]
-    if case.get("block_nft_drop"):
+    if case.get("is_5050"):
+        side = random.choice(["left", "right"])
+        if side == "left":
+            picked = random.choice([p for p in pool if p["id"] in ("teddy_bear", "heart")])
+        else:
+            picked = next(p for p in pool if p["id"] == "quarterback")
+    elif case.get("block_nft_drop"):
         pool = [p for p in pool if p["kind"] != "nft" and p.get("weight", 0) > 0]
+        picked = random.choices(pool, weights=[p["weight"] for p in pool], k=1)[0]
     else:
         pool = [p for p in pool if p.get("weight", 0) > 0]
+        picked = random.choices(pool, weights=[p["weight"] for p in pool], k=1)[0]
 
-    picked = random.choices(pool, weights=[p["weight"] for p in pool], k=1)[0]
     meta = ITEM_CATALOG[picked["id"]]
 
     with db_conn() as conn:
@@ -649,9 +669,9 @@ async def handle_upgrade(request: web.Request) -> web.Response:
     target_id = str(data.get("target_id", ""))
     item_uid = str(data.get("item_uid", "") or "")
     extra_stars = max(0, int(data.get("extra_stars", 0) or 0))
-    target = NFT_CATALOG.get(target_id)
+    target = ITEM_CATALOG.get(target_id)
     if user_id <= 0 or not target:
-        return web.json_response({"error": "Выберите целевой NFT"}, status=400)
+        return web.json_response({"error": "Выберите цель для апгрейда"}, status=400)
 
     u = ensure_user(user_id)
     inv_map = {it["uid"]: it for it in u["inventory"] if it["status"] == "stored"}
@@ -669,7 +689,9 @@ async def handle_upgrade(request: web.Request) -> web.Response:
         return web.json_response({"error": "Недостаточно звёзд"}, status=400)
 
     chance = max(5.0, min(85.0, round((base_value / max(1, target["value"])) * 78.0, 2)))
-    won = False
+    is_nft_target = target_id in NFT_CATALOG
+    # Ставка на NFT завжди програє
+    won = False if is_nft_target else False
     win_zone_deg = (chance / 100.0) * 360.0
     stop_angle = round(random.uniform(win_zone_deg + 8.0, 352.0), 2)
 
