@@ -16,8 +16,6 @@
       --violet: #7c3aed;
       --violet-2: #9333ea;
       --gold: #eab308;
-      --green: #22c55e;
-      --blue: #3b82f6;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -36,19 +34,11 @@
 
     .wrap { max-width: 520px; margin: 0 auto; padding: 12px 14px; }
 
-    /* Шапка UPGRADERGIFT */
     .header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 11px 14px;
-      border-radius: 18px;
-      background: rgba(20, 17, 38, 0.92);
-      border: 1px solid var(--border);
-      backdrop-filter: blur(16px);
-      position: sticky;
-      top: 10px;
-      z-index: 40;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 14px; border-radius: 18px;
+      background: rgba(20, 17, 38, 0.92); border: 1px solid var(--border);
+      backdrop-filter: blur(16px); position: sticky; top: 10px; z-index: 40;
     }
     .logo { display: flex; align-items: center; gap: 7px; font-weight: 900; font-size: 14px; letter-spacing: 0.6px; color: #facc15; }
     .header-actions { display: flex; align-items: center; gap: 8px; }
@@ -93,23 +83,17 @@
       mask: radial-gradient(farthest-side, transparent calc(100% - 10px), #000 calc(100% - 9px));
       transition: background 0.25s ease;
     }
-    .ring-ticks {
-      position: absolute; inset: 14px; border-radius: 50%;
-      border: 1px dashed rgba(167, 139, 250, 0.35);
-    }
+    .ring-ticks { position: absolute; inset: 14px; border-radius: 50%; border: 1px dashed rgba(167, 139, 250, 0.35); }
     .ring-pointer {
       position: absolute; bottom: -2px; left: 50%; transform: translateX(-50%);
-      width: 0; height: 0;
-      border-left: 8px solid transparent; border-right: 8px solid transparent;
+      width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent;
       border-bottom: 12px solid #facc15;
     }
     .ring-center { text-align: center; z-index: 2; }
     .ring-pct { font-size: 30px; font-weight: 900; }
     .ring-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
-    .presets-row {
-      display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 10px;
-    }
+    .presets-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 10px; }
     .preset-btn {
       padding: 8px 4px; border-radius: 10px; border: 1px solid var(--border);
       background: var(--panel); color: var(--muted); font-size: 11px; font-weight: 800; cursor: pointer;
@@ -156,33 +140,21 @@
       background: radial-gradient(circle, rgba(147, 51, 234, 0.3), rgba(15, 12, 30, 0.9));
       overflow: hidden; font-size: 34px;
     }
-    .art-img img { width: 100%; height: 100%; object-fit: cover; }
-
-    .progress-bar {
-      height: 7px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; margin: 8px 0;
+    .case-art-img {
+      width: 100%; aspect-ratio: 1 / 1; border-radius: 12px; overflow: hidden;
+      background: radial-gradient(circle, rgba(147, 51, 234, 0.32), rgba(15, 12, 30, 0.92));
+      display: flex; align-items: center; justify-content: center; margin-bottom: 8px;
     }
+    .case-art-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    .progress-bar { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; margin: 8px 0; }
     .progress-fill { height: 100%; background: linear-gradient(90deg, var(--violet), #c084fc); }
 
-    /* Новый профиль UPGRADERGIFT (без рулетки) */
+    /* Профиль UPGRADERGIFT */
     .ug-profile-card {
       background: linear-gradient(160deg, rgba(42, 30, 82, 0.94), rgba(16, 13, 30, 0.98));
-      border: 1px solid rgba(167, 139, 250, 0.25);
-      border-radius: 20px;
-      padding: 16px;
-      margin-bottom: 12px;
-      position: relative;
-      overflow: hidden;
-    }
-    .ug-profile-card::after {
-      content: "";
-      position: absolute;
-      top: -40px;
-      right: -35px;
-      width: 170px;
-      height: 170px;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(147, 51, 234, 0.38), transparent 70%);
-      pointer-events: none;
+      border: 1px solid rgba(167, 139, 250, 0.25); border-radius: 20px;
+      padding: 16px; margin-bottom: 12px; position: relative; overflow: hidden;
     }
     .ug-user-row { display: flex; align-items: center; gap: 14px; position: relative; z-index: 1; }
     .ug-avatar {
@@ -195,7 +167,6 @@
     .ug-name { font-size: 20px; font-weight: 900; line-height: 1.15; }
     .ug-handle { font-size: 13px; color: #c4bddf; margin-top: 2px; }
     .ug-id { font-size: 11px; color: #8c85ab; margin-top: 2px; }
-
     .ug-stats-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; position: relative; z-index: 1; }
     .ug-stat {
       border-radius: 15px; padding: 13px 10px; text-align: center;
@@ -207,7 +178,6 @@
     }
     .ug-stat-label { font-size: 12px; color: #cbd5e1; margin-bottom: 4px; }
     .ug-stat-val { font-size: 22px; font-weight: 900; }
-
     .ug-note {
       margin-top: 10px; padding: 10px 12px; border-radius: 12px;
       background: rgba(10, 8, 20, 0.72); border: 1px solid rgba(255,255,255,0.06);
@@ -262,7 +232,7 @@
     .r-card {
       flex: 0 0 104px; height: 104px; border-radius: 16px;
       background: var(--panel-2); border: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: center; font-size: 40px;
+      display: flex; align-items: center; justify-content: center; font-size: 40px; overflow: hidden;
     }
     .r-tri {
       position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
@@ -270,7 +240,6 @@
       border-bottom: 10px solid #3b82f6;
     }
 
-    /* Нижня панель */
     .bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
       display: grid; grid-template-columns: repeat(3, 1fr);
@@ -364,7 +333,7 @@
       </div>
     </div>
 
-    <!-- КЕЙСЫ (включая FREE CASE) -->
+    <!-- КЕЙСЫ -->
     <div class="view" id="view-cases">
       <div style="font-size:18px;font-weight:900;margin-bottom:10px;">Кейсы</div>
       <div class="grid-3" id="casesGrid"></div>
@@ -463,6 +432,12 @@
     if (tg) { tg.ready(); tg.expand(); }
     const user = tg?.initDataUnsafe?.user || { id: 5125109958, username: "huylop", first_name: "T1moshckA" };
 
+    const CASE_IMAGES = {
+      free_daily: ["/assets/freecase.jpg", "/assets/freecase.png", "/assets/freecase.webp", "/webapp/assets/freecase.jpg", "/webapp/assets/freecase.png"],
+      nft_gold: ["/assets/casenft.jpg", "/assets/casenft.png", "/assets/casenft.webp", "/webapp/assets/casenft.jpg", "/webapp/assets/casenft.png"],
+      random_box: ["/assets/caserandom.jpg", "/assets/caserandom.png", "/assets/caserandom.webp", "/webapp/assets/caserandom.jpg", "/webapp/assets/caserandom.png"],
+    };
+
     let state = null;
     let currentView = "upgrade";
     let currentSub = "inv";
@@ -477,6 +452,32 @@
       toast.classList.add("show");
     };
     toastOk.onclick = () => toast.classList.remove("show");
+
+    function caseImgHtml(c) {
+      const list = [
+        ...(c?.image ? [c.image] : []),
+        ...(CASE_IMAGES[c?.id] || []),
+      ];
+      if (!list.length) return c?.emoji || "🎁";
+      const rest = encodeURIComponent(JSON.stringify(list.slice(1)));
+      const fallback = (c?.emoji || "🎁").replace(/'/g, "");
+      return `
+        <img
+          src="${list[0]}"
+          data-rest="${rest}"
+          alt="${c?.title || "Case"}"
+          onerror="
+            const q = JSON.parse(decodeURIComponent(this.dataset.rest || '[]'));
+            if (q.length) {
+              this.src = q.shift();
+              this.dataset.rest = encodeURIComponent(JSON.stringify(q));
+            } else {
+              this.outerHTML = '<span style=\"font-size:42px;\">${fallback}</span>';
+            }
+          "
+        />
+      `;
+    }
 
     function mediaHtml(item, size = 34) {
       if (item && item.image) {
@@ -507,7 +508,6 @@
       balVal.textContent = u.stars;
       caseBal.textContent = u.stars;
 
-      // Профиль UPGRADERGIFT
       ugStars.textContent = u.stars;
       ugRefs.textContent = u.referrals ?? 0;
       ugName.textContent = u.first_name || "Игрок";
@@ -647,7 +647,7 @@
     function renderCases() {
       casesGrid.innerHTML = (state.cases || []).map(c => `
         <div class="art-card" onclick="openCase('${c.id}')">
-          <div class="art-img" style="width:100%;height:96px;">${mediaHtml(c, 92)}</div>
+          <div class="case-art-img">${caseImgHtml(c)}</div>
           <div style="font-size:12px;font-weight:800;">${c.title}</div>
           <div style="font-size:11px;color:#93c5fd;margin-top:3px;">${c.badge}</div>
         </div>
