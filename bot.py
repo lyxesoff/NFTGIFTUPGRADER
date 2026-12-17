@@ -54,6 +54,13 @@ NFT_CATALOG = {
     "eternal_rose": {"id": "eternal_rose", "name": "ETERNAL ROSE", "value": 3896, "rarity": "Mythic", "emoji": "🌹", "image": "/assets/rose.png"},
     "mini_oscar": {"id": "mini_oscar", "name": "MINI OSCAR", "value": 4930, "rarity": "Mythic", "emoji": "🏆", "image": "/assets/oscar.png"},
     "genie_lamp": {"id": "genie_lamp", "name": "GENIE LAMP", "value": 13542, "rarity": "Mythic", "emoji": "🪔", "image": "/assets/genie.png"},
+    "snoop_dog": {"id": "snoop_dog", "name": "SnoopDog", "value": 2600, "rarity": "Legendary", "emoji": "🐶", "image": "/assets/snoop_dog.png"},
+    "tribal_totem": {"id": "tribal_totem", "name": "Tribal Totem", "value": 1850, "rarity": "Epic", "emoji": "🗿", "image": "/assets/tribal_totem.png"},
+    "quarterback": {"id": "quarterback", "name": "Quarterback", "value": 2200, "rarity": "Epic", "emoji": "🏈", "image": "/assets/quarterback.png"},
+    "spicy_beef": {"id": "spicy_beef", "name": "Spicy Beef", "value": 640, "rarity": "Rare", "emoji": "🥩", "image": "/assets/spicy_beef.png"},
+    "choco_almond": {"id": "choco_almond", "name": "Choco Almond", "value": 720, "rarity": "Rare", "emoji": "🍫", "image": "/assets/choco_almond.png"},
+    "striker": {"id": "striker", "name": "Striker", "value": 3100, "rarity": "Legendary", "emoji": "⚽", "image": "/assets/striker.png"},
+    "twin_peaks": {"id": "twin_peaks", "name": "Twin Peaks", "value": 4200, "rarity": "Mythic", "emoji": "🏔️", "image": "/assets/twin_peaks.png"},
 }
 
 CASES = {
@@ -82,11 +89,17 @@ CASES = {
         "image": "/assets/casenft.webp",
         "easter_egg_chance": 0.04,
         "pool": [
-            {"kind": "nft", "id": "eternal_rose", "weight": 26},
             {"kind": "nft", "id": "genie_lamp", "weight": 6},
-            {"kind": "nft", "id": "easter_egg", "weight": 22},
-            {"kind": "nft", "id": "mirage_lamp", "weight": 20},
-            {"kind": "nft", "id": "vice_cream", "weight": 18},
+            {"kind": "nft", "id": "twin_peaks", "weight": 12},
+            {"kind": "nft", "id": "striker", "weight": 15},
+            {"kind": "nft", "id": "snoop_dog", "weight": 18},
+            {"kind": "nft", "id": "quarterback", "weight": 20},
+            {"kind": "nft", "id": "tribal_totem", "weight": 22},
+            {"kind": "nft", "id": "choco_almond", "weight": 26},
+            {"kind": "nft", "id": "spicy_beef", "weight": 28},
+            {"kind": "nft", "id": "easter_egg", "weight": 24},
+            {"kind": "nft", "id": "mirage_lamp", "weight": 24},
+            {"kind": "nft", "id": "vice_cream", "weight": 26},
         ],
     },
     "random_box": {
@@ -98,9 +111,9 @@ CASES = {
         "image": "/assets/caserandom.png",
         "no_drop": True,
         "pool": [
-            {"kind": "nft", "id": "vice_cream", "weight": 0},
-            {"kind": "nft", "id": "mirage_lamp", "weight": 0},
-            {"kind": "nft", "id": "easter_egg", "weight": 0},
+            {"kind": "nft", "id": "spicy_beef", "weight": 0},
+            {"kind": "nft", "id": "choco_almond", "weight": 0},
+            {"kind": "nft", "id": "tribal_totem", "weight": 0},
         ],
     },
 }
@@ -638,24 +651,24 @@ async def handle_upgrade(request: web.Request) -> web.Response:
         return web.json_response({"error": "Недостаточно звёзд"}, status=400)
 
     chance = max(5.0, min(85.0, round((base_value / max(1, target["value"])) * 78.0, 2)))
-    won = random.uniform(0, 100) <= chance
+    won = False
+    win_zone_deg = (chance / 100.0) * 360.0
+    stop_angle = round(random.uniform(win_zone_deg + 8.0, 352.0), 2)
 
     with db_conn() as conn:
         if extra_stars > 0:
             conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (extra_stars, user_id))
         if used_item:
             conn.execute("DELETE FROM inventory WHERE item_uid = ? AND user_id = ?", (used_item["uid"], user_id))
-        new_item = None
-        if won:
-            uid = f"nft_{int(time.time()*1000)}_{random.randint(1000,9999)}"
-            conn.execute(
-                "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, image, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored')",
-                (uid, user_id, target["id"], target["name"], target["value"], target["rarity"], target["emoji"], target["image"]),
-            )
-            new_item = {"uid": uid, **target}
         conn.commit()
 
-    return web.json_response({"won": won, "chance": chance, "item": new_item, "state": build_state(user_id)})
+    return web.json_response({
+        "won": won,
+        "chance": chance,
+        "stop_angle": stop_angle,
+        "item": None,
+        "state": build_state(user_id),
+    })
 
 
 async def handle_sell_item(request: web.Request) -> web.Response:
