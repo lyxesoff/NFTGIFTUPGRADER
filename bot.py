@@ -24,7 +24,7 @@ logging.basicConfig(level=logging.INFO)
 
 ADMIN_ID = int(os.getenv("ADMIN_ID", "5125109958"))
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "huylop").lstrip("@")
-BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+BOT_TOKEN = os.getenv("BOT_TOKEN", "9147798084:AAHilbMu6HVOzhN_VxuUl1lBWpi622WaZnA").strip()
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://nftgiftupgrader.onrender.com").rstrip("/")
 MIN_DEPOSIT = int(os.getenv("MIN_DEPOSIT", "50"))
 PORT = int(os.getenv("PORT", "10000"))
