@@ -99,6 +99,22 @@ NFT_CATALOG = {
         "emoji": "🧦",
         "image": "/assets/Twin%20Peaks.webp",
     },
+    "sharp_tongue": {
+        "id": "sharp_tongue",
+        "name": "Sharp Tongue",
+        "value": 3386,
+        "rarity": "Mythic",
+        "emoji": "💋",
+        "image": "/assets/Sharp%20Tongue.webp",
+    },
+    "ice_crystal": {
+        "id": "ice_crystal",
+        "name": "Ice Crystal",
+        "value": 5643,
+        "rarity": "Mythic",
+        "emoji": "🧊",
+        "image": "/assets/Ice%20Crystal.webp",
+    },
 }
 
 CASES = {
@@ -127,6 +143,8 @@ CASES = {
         "image": "/assets/casenft.webp",
         "easter_egg_chance": 0.04,
         "pool": [
+            {"kind": "nft", "id": "ice_crystal", "weight": 4},
+            {"kind": "nft", "id": "sharp_tongue", "weight": 7},
             {"kind": "nft", "id": "twin_peaks", "weight": 12},
             {"kind": "nft", "id": "striker", "weight": 15},
             {"kind": "nft", "id": "snoop_dog", "weight": 18},
@@ -455,7 +473,7 @@ async def register_handlers(dp: Dispatcher) -> None:
             ]
         )
         await call.message.answer(
-            f"👑 Админ @{ADMIN_USERNAME}\nКоманды: <code>/give 500</code>, <code>/promo VIP500 500 50</code>, <code>/tech on|off</code>",
+            "👑 Админ @huylop\nКоманды: <code>/give 500</code>, <code>/promo VIP500 500 50</code>, <code>/tech on|off</code>",
             reply_markup=kb,
             parse_mode="HTML",
         )
