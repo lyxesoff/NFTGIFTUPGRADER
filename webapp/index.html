@@ -22,18 +22,9 @@
       --safe-top: env(safe-area-inset-top, 0px);
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
-    html, body {
-      width: 100%;
-      overflow-x: hidden;
-      background-color: var(--bg);
-    }
+    html, body { width: 100%; overflow-x: hidden; background-color: var(--bg); }
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
@@ -44,692 +35,176 @@
         radial-gradient(circle at 10% 18%, rgba(79, 70, 229, 0.16), transparent 42%),
         var(--bg);
       padding-top: var(--safe-top);
-      padding-bottom: calc(82px + var(--safe-bottom));
+      padding-bottom: calc(84px + var(--safe-bottom));
       font-variant-numeric: tabular-nums;
-      -webkit-font-smoothing: antialiased;
     }
 
-    button, input {
-      font-family: inherit;
-    }
+    button, input { font-family: inherit; }
+    button:active { transform: scale(0.97); }
 
-    button:active {
-      transform: scale(0.97);
-    }
+    .wrap { max-width: 480px; margin: 0 auto; padding: 10px 12px 16px; }
 
-    .wrap {
-      max-width: 480px;
-      margin: 0 auto;
-      padding: 10px 12px 16px;
-    }
-
-    /* Шапка */
     .header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 9px 11px;
-      border-radius: 16px;
-      background: rgba(20, 17, 38, 0.9);
-      border: 1px solid var(--border);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      position: sticky;
-      top: calc(8px + var(--safe-top));
-      z-index: 40;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 11px; border-radius: 16px;
+      background: rgba(20, 17, 38, 0.92); border: 1px solid var(--border);
+      backdrop-filter: blur(18px); position: sticky; top: calc(8px + var(--safe-top)); z-index: 40;
     }
-
-    .logo {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-weight: 900;
-      font-size: 13px;
-      letter-spacing: 0.4px;
-      color: #facc15;
-      white-space: nowrap;
-    }
-
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-    }
+    .logo { display: flex; align-items: center; gap: 6px; font-weight: 900; font-size: 13px; color: #facc15; white-space: nowrap; }
+    .header-actions { display: flex; align-items: center; gap: 6px; }
 
     .pill-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-      min-height: 34px;
-      padding: 6px 11px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border);
-      color: var(--text);
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      min-height: 34px; padding: 6px 11px; border-radius: 999px;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+      color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
 
     .bal-plus {
-      display: inline-flex;
-      align-items: center;
-      min-height: 34px;
-      border-radius: 999px;
-      overflow: hidden;
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid var(--border);
+      display: inline-flex; align-items: center; min-height: 34px; border-radius: 999px; overflow: hidden;
+      background: rgba(255,255,255,0.07); border: 1px solid var(--border);
     }
-
-    .bal-txt {
-      padding: 6px 9px;
-      font-size: 12px;
-      font-weight: 800;
-      white-space: nowrap;
-    }
-
+    .bal-txt { padding: 6px 9px; font-size: 12px; font-weight: 800; white-space: nowrap; }
     .plus-btn {
-      border: none;
-      height: 34px;
-      width: 34px;
+      border: none; height: 34px; width: 34px;
       background: linear-gradient(135deg, var(--violet), var(--violet-2));
-      color: #fff;
-      font-size: 16px;
-      font-weight: 900;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      color: #fff; font-size: 17px; font-weight: 900; cursor: pointer;
     }
 
-    .view {
-      display: none;
-      margin-top: 12px;
-      animation: fadeUp 0.18s ease;
-    }
+    .view { display: none; margin-top: 12px; }
     .view.active { display: block; }
 
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(4px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    /* Апгрейдер */
-    .slots-row {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr);
-      align-items: center;
-      gap: 6px;
-    }
-
+    .slots-row { display: grid; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr); align-items: center; gap: 6px; }
     .slot-card {
-      min-height: 108px;
-      border-radius: 16px;
-      padding: 10px 8px;
+      min-height: 108px; border-radius: 16px; padding: 10px 8px;
       background: linear-gradient(180deg, rgba(46, 31, 94, 0.72), rgba(20, 17, 38, 0.96));
       border: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      cursor: pointer;
-      overflow: hidden;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; cursor: pointer;
     }
+    .slot-arrow { text-align: center; color: var(--muted); font-size: 18px; font-weight: 700; }
 
-    .slot-card div {
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .slot-arrow {
-      text-align: center;
-      color: var(--muted);
-      font-size: 18px;
-      font-weight: 700;
-    }
-
-    .ring-wrap {
-      position: relative;
-      width: min(210px, 58vw);
-      height: min(210px, 58vw);
-      margin: 16px auto 14px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
+    .ring-wrap { position: relative; width: min(210px, 58vw); height: min(210px, 58vw); margin: 16px auto 14px; display: flex; align-items: center; justify-content: center; }
     .ring-bg {
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
+      position: absolute; inset: 0; border-radius: 50%;
       background: conic-gradient(var(--gold) var(--pct, 0%), rgba(124, 58, 237, 0.22) 0);
       -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 11px), #000 calc(100% - 10px));
       mask: radial-gradient(farthest-side, transparent calc(100% - 11px), #000 calc(100% - 10px));
-      transition: background 0.25s ease;
     }
-
-    .ring-ticks {
-      position: absolute;
-      inset: 14px;
-      border-radius: 50%;
-      border: 1px dashed rgba(167, 139, 250, 0.35);
-    }
-
+    .ring-ticks { position: absolute; inset: 14px; border-radius: 50%; border: 1px dashed rgba(167, 139, 250, 0.35); }
     .ring-pointer {
-      position: absolute;
-      bottom: -3px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 0;
-      height: 0;
-      border-left: 8px solid transparent;
-      border-right: 8px solid transparent;
-      border-bottom: 12px solid #facc15;
+      position: absolute; bottom: -3px; left: 50%; transform: translateX(-50%);
+      width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 12px solid #facc15;
     }
+    .ring-center { text-align: center; z-index: 2; }
+    .ring-pct { font-size: clamp(24px, 7vw, 30px); font-weight: 900; }
+    .ring-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
-    .ring-center {
-      text-align: center;
-      z-index: 2;
-      padding: 0 10px;
-    }
-
-    .ring-pct {
-      font-size: clamp(24px, 7vw, 30px);
-      font-weight: 900;
-      letter-spacing: -0.5px;
-    }
-
-    .ring-sub {
-      font-size: 11px;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-
-    /* Пресеты с горизонтальным скроллом на узких экранах */
-    .presets-row {
-      display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
-      gap: 5px;
-      margin-bottom: 10px;
-    }
-
+    .presets-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; }
     .preset-btn {
-      min-height: 36px;
-      padding: 7px 2px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--panel);
-      color: var(--muted);
-      font-size: 11px;
-      font-weight: 800;
-      cursor: pointer;
-      white-space: nowrap;
+      min-height: 36px; padding: 7px 2px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--panel); color: var(--muted); font-size: 11px; font-weight: 800; cursor: pointer;
     }
-
-    .preset-btn.active {
-      border-color: var(--violet-2);
-      color: #fff;
-      background: rgba(124, 58, 237, 0.34);
-    }
+    .preset-btn.active { border-color: var(--violet-2); color: #fff; background: rgba(124, 58, 237, 0.34); }
 
     .btn-dark {
-      width: 100%;
-      min-height: 44px;
-      padding: 11px 14px;
-      border-radius: 14px;
-      border: 1px solid var(--border);
-      background: var(--panel);
-      color: var(--text);
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-      margin-bottom: 8px;
+      width: 100%; min-height: 44px; padding: 11px 14px; border-radius: 14px; border: 1px solid var(--border);
+      background: var(--panel); color: var(--text); font-weight: 700; font-size: 13px; cursor: pointer; margin-bottom: 8px;
     }
-
     .btn-violet {
-      width: 100%;
-      min-height: 46px;
-      padding: 12px 14px;
-      border-radius: 14px;
-      border: none;
+      width: 100%; min-height: 46px; padding: 12px 14px; border-radius: 14px; border: none;
       background: linear-gradient(90deg, var(--violet), var(--violet-2));
-      color: #fff;
-      font-weight: 800;
-      font-size: 14px;
-      cursor: pointer;
-      margin-bottom: 10px;
-      box-shadow: 0 8px 20px rgba(124, 58, 237, 0.32);
+      color: #fff; font-weight: 800; font-size: 14px; cursor: pointer; margin-bottom: 10px;
     }
 
     .subtabs {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 5px;
-      background: var(--panel);
-      padding: 5px;
-      border-radius: 14px;
-      border: 1px solid var(--border);
-      margin-bottom: 10px;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+      background: var(--panel); padding: 5px; border-radius: 14px; border: 1px solid var(--border); margin-bottom: 10px;
     }
+    .subtab { min-height: 36px; border-radius: 10px; border: none; background: transparent; color: var(--muted); font-weight: 800; font-size: 12px; cursor: pointer; }
+    .subtab.active { background: linear-gradient(90deg, var(--violet), var(--violet-2)); color: #fff; }
 
-    .subtab {
-      min-height: 36px;
-      padding: 7px 4px;
-      border-radius: 10px;
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-weight: 800;
-      font-size: 12px;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .subtab.active {
-      background: linear-gradient(90deg, var(--violet), var(--violet-2));
-      color: #fff;
-    }
-
-    .card-box {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 13px;
-      margin-bottom: 12px;
-    }
-
-    .grid-3 {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
-    }
-
+    .card-box { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 13px; margin-bottom: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .art-card {
-      background: var(--panel-2);
-      border: 1px solid var(--border-soft);
-      border-radius: 14px;
-      padding: 8px 6px;
-      text-align: center;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: flex-start;
-      min-width: 0;
+      background: var(--panel-2); border: 1px solid var(--border-soft); border-radius: 14px;
+      padding: 8px 6px; text-align: center; cursor: pointer; display: flex; flex-direction: column; align-items: center;
     }
-
-    .art-card.selected {
-      border-color: #facc15;
-      box-shadow: 0 0 0 1px #facc15;
-    }
-
+    .art-card.selected { border-color: #facc15; box-shadow: 0 0 0 1px #facc15; }
     .art-img {
-      width: 56px;
-      height: 56px;
-      margin: 0 auto 6px;
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: radial-gradient(circle, rgba(147, 51, 234, 0.3), rgba(15, 12, 30, 0.92));
-      overflow: hidden;
-      font-size: 30px;
-      flex-shrink: 0;
+      width: 56px; height: 56px; margin: 0 auto 6px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle, rgba(147, 51, 234, 0.3), rgba(15, 12, 30, 0.92)); overflow: hidden; font-size: 30px;
     }
-
     .case-art-img {
-      width: 100%;
-      aspect-ratio: 1 / 1;
-      border-radius: 11px;
-      overflow: hidden;
+      width: 100%; aspect-ratio: 1 / 1; border-radius: 11px; overflow: hidden;
       background: radial-gradient(circle, rgba(147, 51, 234, 0.32), rgba(15, 12, 30, 0.92));
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 7px;
+      display: flex; align-items: center; justify-content: center; margin-bottom: 7px;
     }
+    .case-art-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-    .case-art-img img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
+    .progress-bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; margin: 8px 0; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--violet), #c084fc); border-radius: 999px; }
 
-    .progress-bar {
-      height: 8px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.1);
-      overflow: hidden;
-      margin: 8px 0;
-    }
-
-    .progress-fill {
-      height: 100%;
-      background: linear-gradient(90deg, var(--violet), #c084fc);
-      border-radius: 999px;
-    }
-
-    /* Профиль UPGRADERGIFT */
+    /* Профиль */
     .ug-profile-card {
       background: linear-gradient(160deg, rgba(42, 30, 82, 0.94), rgba(16, 13, 30, 0.98));
-      border: 1px solid rgba(167, 139, 250, 0.25);
-      border-radius: 20px;
-      padding: 15px;
-      margin-bottom: 12px;
-      position: relative;
-      overflow: hidden;
+      border: 1px solid rgba(167, 139, 250, 0.25); border-radius: 20px; padding: 15px; margin-bottom: 12px;
     }
-
-    .ug-user-row {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      position: relative;
-      z-index: 1;
-    }
-
+    .ug-user-row { display: flex; align-items: center; gap: 12px; }
     .ug-avatar {
-      width: 60px;
-      height: 60px;
-      border-radius: 15px;
-      flex-shrink: 0;
+      width: 60px; height: 60px; border-radius: 15px; flex-shrink: 0;
       background: linear-gradient(135deg, var(--violet), #38bdf8);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 24px;
-      font-weight: 900;
-      overflow: hidden;
+      display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; overflow: hidden;
     }
-
-    .ug-name {
-      font-size: 18px;
-      font-weight: 900;
-      line-height: 1.15;
-      word-break: break-word;
-    }
-
-    .ug-handle { font-size: 13px; color: #c4bddf; margin-top: 2px; }
-    .ug-id { font-size: 11px; color: #8c85ab; margin-top: 2px; }
-
-    .ug-stats-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-top: 13px;
-      position: relative;
-      z-index: 1;
-    }
-
-    .ug-stat {
-      border-radius: 14px;
-      padding: 12px 8px;
-      text-align: center;
-      background: rgba(19, 16, 35, 0.88);
-      border: 1px solid var(--border-soft);
-    }
-
-    .ug-stat.gold {
-      background: linear-gradient(135deg, rgba(154, 110, 24, 0.45), rgba(32, 24, 18, 0.92));
-      border-color: rgba(250, 204, 21, 0.35);
-    }
-
+    .ug-name { font-size: 18px; font-weight: 900; }
+    .ug-handle { font-size: 13px; color: #c4bddf; }
+    .ug-id { font-size: 11px; color: #8c85ab; }
+    .ug-stats-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 13px; }
+    .ug-stat { border-radius: 14px; padding: 12px 8px; text-align: center; background: rgba(19, 16, 35, 0.88); border: 1px solid var(--border-soft); }
+    .ug-stat.gold { background: linear-gradient(135deg, rgba(154, 110, 24, 0.45), rgba(32, 24, 18, 0.92)); border-color: rgba(250, 204, 21, 0.35); }
     .ug-stat-label { font-size: 12px; color: #cbd5e1; margin-bottom: 3px; }
     .ug-stat-val { font-size: 20px; font-weight: 900; }
+    .ug-note { margin-top: 10px; padding: 9px 11px; border-radius: 12px; background: rgba(10, 8, 20, 0.72); font-size: 12px; color: #a7a1c2; text-align: center; }
+    .ug-label { font-size: 13px; font-weight: 700; color: #dcd7ee; margin: 13px 0 6px; }
+    .ug-row { display: flex; gap: 7px; align-items: center; }
+    .ug-inp { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border-radius: 12px; background: rgba(14, 11, 27, 0.94); border: 1px solid var(--border); color: #fff; font-size: 14px; outline: none; }
+    .ug-btn-gold { height: 44px; padding: 0 14px; border-radius: 12px; border: none; background: linear-gradient(90deg, #d4a448, #f3cb78); color: #17120a; font-weight: 900; font-size: 12px; cursor: pointer; white-space: nowrap; }
+    .ug-icon-btn { width: 44px; height: 44px; border-radius: 12px; background: rgba(24, 20, 44, 0.94); border: 1px solid var(--border); color: #e2ddf5; font-size: 17px; cursor: pointer; }
+    .ug-btn-purple { width: 100%; height: 46px; margin-top: 12px; border-radius: 14px; border: none; background: linear-gradient(90deg, #6d3fd6, #8754f2); color: #fff; font-weight: 800; font-size: 14px; cursor: pointer; }
+    .ug-dep-head { margin-top: 14px; font-size: 13px; font-weight: 800; color: #facc15; }
+    .ug-quick-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+    .ug-quick-btn { min-height: 40px; border-radius: 11px; background: rgba(21, 18, 39, 0.94); border: 1px solid rgba(167, 139, 250, 0.18); color: #f8fafc; font-weight: 800; font-size: 12px; cursor: pointer; }
+    .ug-inv-bar { padding: 14px 15px; border-radius: 16px; background: var(--panel); border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-weight: 800; font-size: 14px; }
 
-    .ug-note {
-      margin-top: 10px;
-      padding: 9px 11px;
-      border-radius: 12px;
-      background: rgba(10, 8, 20, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      font-size: 12px;
-      line-height: 1.35;
-      color: #a7a1c2;
-      text-align: center;
-      position: relative;
-      z-index: 1;
-    }
-
-    .ug-label {
-      font-size: 13px;
-      font-weight: 700;
-      color: #dcd7ee;
-      margin: 13px 0 6px;
-      position: relative;
-      z-index: 1;
-    }
-
-    .ug-row {
-      display: flex;
-      gap: 7px;
-      align-items: center;
-      position: relative;
-      z-index: 1;
-    }
-
-    .ug-inp {
-      flex: 1;
-      min-width: 0;
-      height: 44px;
-      padding: 0 12px;
-      border-radius: 12px;
-      background: rgba(14, 11, 27, 0.94);
-      border: 1px solid var(--border);
-      color: #fff;
-      font-size: 14px;
-      outline: none;
-    }
-
-    .ug-btn-gold {
-      height: 44px;
-      padding: 0 14px;
-      border-radius: 12px;
-      border: none;
-      background: linear-gradient(90deg, #d4a448, #f3cb78);
-      color: #17120a;
-      font-weight: 900;
-      font-size: 12px;
-      cursor: pointer;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-
-    .ug-icon-btn {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      background: rgba(24, 20, 44, 0.94);
-      border: 1px solid var(--border);
-      color: #e2ddf5;
-      font-size: 17px;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-
-    .ug-btn-purple {
-      width: 100%;
-      height: 46px;
-      margin-top: 12px;
-      border-radius: 14px;
-      border: none;
-      background: linear-gradient(90deg, #6d3fd6, #8754f2);
-      color: #fff;
-      font-weight: 800;
-      font-size: 14px;
-      cursor: pointer;
-      box-shadow: 0 8px 22px rgba(109, 63, 214, 0.35);
-      position: relative;
-      z-index: 1;
-    }
-
-    .ug-dep-head {
-      margin-top: 14px;
-      font-size: 13px;
-      font-weight: 800;
-      color: #facc15;
-      position: relative;
-      z-index: 1;
-    }
-
-    .ug-quick-4 {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 6px;
-      margin-top: 8px;
-      position: relative;
-      z-index: 1;
-    }
-
-    .ug-quick-btn {
-      min-height: 40px;
-      border-radius: 11px;
-      background: rgba(21, 18, 39, 0.94);
-      border: 1px solid rgba(167, 139, 250, 0.18);
-      color: #f8fafc;
-      font-weight: 800;
-      font-size: 12px;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .ug-inv-bar {
-      padding: 14px 15px;
-      border-radius: 16px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      cursor: pointer;
-      font-weight: 800;
-      font-size: 14px;
-    }
-
-    /* Модалка кейса */
-    #caseModal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      z-index: 70;
-      overflow-y: auto;
+    /* Модалка кейса и пополнения */
+    #caseModal, .sheet-modal {
+      display: none; position: fixed; inset: 0; z-index: 70; overflow-y: auto;
       background: radial-gradient(circle at 50% 0%, rgba(124, 58, 237, 0.35), #080712 60%);
       padding: calc(12px + var(--safe-top)) 12px calc(24px + var(--safe-bottom));
     }
-    #caseModal.open { display: block; }
+    #caseModal.open, .sheet-modal.open { display: block; }
+    .sheet-box { max-width: 440px; margin: 40px auto; background: var(--panel); border: 1px solid var(--border); border-radius: 20px; padding: 16px; }
 
-    .r-track-wrap {
-      position: relative;
-      overflow: hidden;
-      margin: 16px 0;
-      padding: 10px 0;
-      border-radius: 16px;
-      background: rgba(12, 10, 24, 0.65);
-      border: 1px solid var(--border-soft);
-    }
+    .r-track-wrap { position: relative; overflow: hidden; margin: 16px 0; padding: 10px 0; border-radius: 16px; background: rgba(12, 10, 24, 0.65); border: 1px solid var(--border-soft); }
+    .r-track { display: flex; gap: 10px; padding: 0 50%; will-change: transform; }
+    .r-card { flex: 0 0 104px; height: 104px; border-radius: 16px; background: var(--panel-2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 40px; overflow: hidden; }
+    .r-tri { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 10px solid #3b82f6; }
 
-    .r-track {
-      display: flex;
-      gap: 10px;
-      padding: 0 50%;
-      will-change: transform;
-    }
-
-    .r-card {
-      flex: 0 0 104px;
-      height: 104px;
-      border-radius: 16px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 40px;
-      overflow: hidden;
-    }
-
-    .r-tri {
-      position: absolute;
-      bottom: 0;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 0;
-      height: 0;
-      border-left: 7px solid transparent;
-      border-right: 7px solid transparent;
-      border-bottom: 10px solid #3b82f6;
-    }
-
-    /* Нижня навігація під телефон */
     .bottom-nav {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      z-index: 50;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      background: rgba(12, 10, 24, 0.94);
-      border-top: 1px solid var(--border);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      padding: 8px 10px calc(8px + var(--safe-bottom));
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      background: rgba(12, 10, 24, 0.95); border-top: 1px solid var(--border);
+      backdrop-filter: blur(18px); padding: 8px 10px calc(8px + var(--safe-bottom));
     }
+    .bottom-nav.has-admin { grid-template-columns: repeat(4, 1fr); }
+    .nav-btn { border: none; background: transparent; color: var(--muted); font-weight: 800; font-size: 12px; min-height: 40px; border-radius: 12px; cursor: pointer; }
+    .nav-btn.active { color: #fff; background: rgba(124, 58, 237, 0.3); }
 
-    .nav-btn {
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-weight: 800;
-      font-size: 12px;
-      min-height: 40px;
-      padding: 6px 4px;
-      border-radius: 12px;
-      cursor: pointer;
-    }
-
-    .nav-btn.active {
-      color: #fff;
-      background: rgba(124, 58, 237, 0.3);
-    }
-
-    .toast {
-      display: none;
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      background: rgba(5, 4, 12, 0.78);
-      backdrop-filter: blur(6px);
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
+    .toast { display: none; position: fixed; inset: 0; z-index: 100; background: rgba(5, 4, 12, 0.78); align-items: center; justify-content: center; padding: 20px; }
     .toast.show { display: flex; }
+    .toast-box { width: min(320px, 100%); background: var(--panel); border: 1px solid var(--border); border-radius: 22px; padding: 22px; text-align: center; }
 
-    .toast-box {
-      width: min(320px, 100%);
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 22px;
-      text-align: center;
-    }
-
-    @media (max-width: 360px) {
-      .logo { font-size: 12px; }
-      .grid-3 { gap: 6px; }
-      .ug-quick-4 { grid-template-columns: repeat(2, 1fr); }
-    }
+    .promo-chip { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border-soft); margin-top: 6px; font-size: 12px; }
   </style>
 </head>
 <body>
@@ -740,7 +215,7 @@
         <button class="pill-btn" id="hdrProfileBtn">👤 Профиль</button>
         <div class="bal-plus">
           <span class="bal-txt">⭐ <span id="balVal">0</span></span>
-          <button class="plus-btn" id="hdrPlusBtn">+</button>
+          <button class="plus-btn" id="hdrPlusBtn" title="Пополнить">＋</button>
         </div>
       </div>
     </div>
@@ -845,15 +320,15 @@
         <div class="ug-label">Реферальная ссылка</div>
         <div class="ug-row">
           <input class="ug-inp" id="ugRefInp" readonly />
-          <button class="ug-icon-btn" id="ugCopyRefBtn" title="Копировать">⧉</button>
-          <button class="ug-icon-btn" id="ugShareRefBtn" title="Поделиться">⤴</button>
+          <button class="ug-icon-btn" id="ugCopyRefBtn">⧉</button>
+          <button class="ug-icon-btn" id="ugShareRefBtn">⤴</button>
         </div>
 
         <button class="ug-btn-purple" id="ugCheckRefsBtn">🎁 Проверить награды за друзей</button>
 
-        <div class="ug-dep-head">🪙 Пополнено: <span id="ugDepVal">0</span> / <span id="ugMinDepVal">50</span> ⭐</div>
+        <div class="ug-dep-head">🪙 Пополнено: <span id="ugDepVal">0</span> / <span id="ugMinDepVal">30</span> ⭐</div>
         <div class="ug-quick-4">
-          <button class="ug-quick-btn" data-amt="50">+50 ⭐</button>
+          <button class="ug-quick-btn" data-amt="30">+30 ⭐</button>
           <button class="ug-quick-btn" data-amt="150">+150 ⭐</button>
           <button class="ug-quick-btn" data-amt="500">+500 ⭐</button>
           <button class="ug-quick-btn" data-amt="1500">+1500 ⭐</button>
@@ -866,9 +341,59 @@
       </div>
       <div id="profInvList" style="margin-top:10px;"></div>
     </div>
+
+    <!-- АДМИН-ПАНЕЛЬ -->
+    <div class="view" id="view-admin">
+      <div class="card-box">
+        <div style="font-size:17px;font-weight:900;margin-bottom:10px;">🛠 Админ-панель</div>
+        <div class="ug-label">Выдать баланс (себе или ID)</div>
+        <div class="ug-row">
+          <input class="ug-inp" id="admTargetInp" placeholder="ID (по умолчанию ты)" />
+          <input class="ug-inp" id="admAmountInp" type="number" min="1" value="500" placeholder="Сумма ⭐" />
+          <button class="ug-btn-gold" id="admGiveBtn">Выдать</button>
+        </div>
+
+        <div class="ug-label">Создать промокод</div>
+        <div class="ug-row">
+          <input class="ug-inp" id="admPromoCodeInp" placeholder="КОД" />
+          <input class="ug-inp" id="admPromoRewardInp" type="number" min="1" value="100" placeholder="⭐" />
+          <input class="ug-inp" id="admPromoMaxInp" type="number" min="1" value="100" placeholder="Лимит" />
+          <button class="ug-btn-gold" id="admPromoBtn">Создать</button>
+        </div>
+
+        <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:13px;font-weight:800;">Техработы</span>
+          <button class="pill-btn" id="admTechBtn">OFF</button>
+        </div>
+
+        <div class="ug-label">Активные промокоды</div>
+        <div id="admPromoList"></div>
+      </div>
+    </div>
   </div>
 
-  <!-- МОДАЛКА ОТКРЫТИЯ КЕЙСА -->
+  <!-- МОДАЛКА ПОПОЛНЕНИЯ (от 30 ⭐) -->
+  <div class="sheet-modal" id="depositModal">
+    <div class="sheet-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div style="font-weight:900;font-size:16px;">⭐ Пополнение баланса</div>
+        <button class="pill-btn" id="closeDepositBtn">✕</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Минимум: <b>30 ⭐</b></div>
+      <div class="ug-quick-4" style="margin-bottom:10px;">
+        <button class="ug-quick-btn dep-preset" data-amt="30">30 ⭐</button>
+        <button class="ug-quick-btn dep-preset" data-amt="100">100 ⭐</button>
+        <button class="ug-quick-btn dep-preset" data-amt="300">300 ⭐</button>
+        <button class="ug-quick-btn dep-preset" data-amt="1000">1000 ⭐</button>
+      </div>
+      <div class="ug-row">
+        <input class="ug-inp" id="depCustomInp" type="number" min="30" value="30" />
+        <button class="ug-btn-gold" id="depPayBtn">Оплатить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- МОДАЛКА КЕЙСА -->
   <div id="caseModal">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <button class="pill-btn" id="closeCaseBtn">← Назад</button>
@@ -893,12 +418,13 @@
     </div>
   </div>
 
-  <div class="bottom-nav">
+  <div class="bottom-nav" id="bottomNav">
     <button class="nav-btn active" data-view="upgrade">⚡ Апгрейд</button>
     <button class="nav-btn" data-view="cases">🎁 Кейсы</button>
     <button class="nav-btn" data-view="profile">👤 Профиль</button>
+    <button class="nav-btn" data-view="admin" id="navAdminBtn" style="display:none;">🛠 Админ</button>
   </div>
 
-  <script src="/script.js?v=5"></script>
+  <script src="/script.js?v=6"></script>
 </body>
 </html>
