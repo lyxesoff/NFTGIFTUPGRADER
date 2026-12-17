@@ -42,6 +42,10 @@ WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600
 DAILY_SPIN_SECONDS = 24 * 3600
 DEFAULT_PROMOS = {"VIP100": 100, "LUXURY777": 777, "START50": 50}
 
+# Ожидание текста репорта после /report: {user_id: timestamp}
+PENDING_REPORTS: dict[int, int] = {}
+REPORT_TIMEOUT_SECONDS = 10 * 60
+
 GIFT_CATALOG = {
     "teddy_bear": {"id": "teddy_bear", "name": "Teddy Bear", "value": 15, "rarity": "Common", "emoji": "🧸", "image": "/assets/Teddy%20Bear.webp"},
     "heart": {"id": "heart", "name": "Heart", "value": 15, "rarity": "Common", "emoji": "❤️", "image": "/assets/Heart.webp"},
@@ -202,6 +206,18 @@ def init_db() -> None:
                 max_uses INTEGER NOT NULL,
                 used_by TEXT DEFAULT '[]',
                 created_at INTEGER DEFAULT 0
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                username TEXT DEFAULT '',
+                first_name TEXT DEFAULT '',
+                text TEXT NOT NULL,
+                created_at INTEGER NOT NULL
             )
             """
         )
@@ -388,6 +404,15 @@ def _craft_bounds(total_value: int, catalog_values: list[int]) -> tuple[int, int
     return min_floor, max_cap
 
 
+async def notify_admin(bot: Bot, text: str) -> None:
+    if not ADMIN_ID:
+        return
+    try:
+        await bot.send_message(ADMIN_ID, text, parse_mode="HTML")
+    except Exception as exc:
+        logging.warning("Failed to notify admin: %s", exc)
+
+
 async def register_handlers(dp: Dispatcher) -> None:
     @dp.message(CommandStart())
     async def cmd_start(message: Message):
@@ -408,10 +433,24 @@ async def register_handlers(dp: Dispatcher) -> None:
         if is_admin(message.from_user.id, message.from_user.username):
             rows.append([InlineKeyboardButton(text="🛠 Админ-панель", callback_data="adm:home")])
         await message.answer(
-            f"✨ <b>UPGRADERGIFT LOUNGE</b>\n⭐ Баланс: <b>{u['stars']}</b> • Рефералов: <b>{u['referrals']}</b>",
+            f"✨ <b>UPGRADERGIFT LOUNGE</b>\n⭐ Баланс: <b>{u['stars']}</b> • Рефералов: <b>{u['referrals']}</b>\n"
+            f"Найти баг? Напиши <code>/report</code>.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
             parse_mode="HTML",
         )
+
+    @dp.message(Command("report"))
+    async def cmd_report(message: Message):
+        PENDING_REPORTS[message.from_user.id] = int(time.time())
+        await message.answer(
+            "📝 <b>Опишите проблему</b> одним сообщением.\nЧтобы отменить — отправьте <code>/cancel</code>.",
+            parse_mode="HTML",
+        )
+
+    @dp.message(Command("cancel"))
+    async def cmd_cancel(message: Message):
+        PENDING_REPORTS.pop(message.from_user.id, None)
+        await message.answer("❌ Действие отменено.")
 
     @dp.message(Command("give"))
     async def cmd_give(message: Message):
@@ -467,7 +506,7 @@ async def register_handlers(dp: Dispatcher) -> None:
             ]
         )
         await call.message.answer(
-            "👑 Админ @huylop\nКоманды: <code>/give 500</code>, <code>/promo VIP500 500 50</code>, <code>/tech on|off</code>",
+            "👑 Админ @huylop\nКоманды: <code>/give 500</code>, <code>/promo VIP500 500 50</code>, <code>/tech on|off</code>, <code>/report</code>",
             reply_markup=kb,
             parse_mode="HTML",
         )
@@ -498,6 +537,42 @@ async def register_handlers(dp: Dispatcher) -> None:
         amt = int(message.successful_payment.total_amount)
         bal = give_stars(message.from_user.id, amt, is_deposit=True)
         await message.answer(f"✅ Зачислено +{amt} ⭐. Баланс: <b>{bal} ⭐</b>", parse_mode="HTML")
+
+    @dp.message(F.text & ~F.text.startswith("/"))
+    async def on_report_text(message: Message):
+        uid = message.from_user.id
+        started = PENDING_REPORTS.get(uid)
+        if not started:
+            return
+        now = int(time.time())
+        PENDING_REPORTS.pop(uid, None)
+        if (now - started) > REPORT_TIMEOUT_SECONDS:
+            await message.answer("⌛ Время ожидания вышло. Отправьте <code>/report</code> заново.", parse_mode="HTML")
+            return
+
+        text = (message.text or "").strip()
+        if not text:
+            await message.answer("⚠️ Пустой текст. Отправьте <code>/report</code> заново.", parse_mode="HTML")
+            return
+
+        uname = message.from_user.username or ""
+        fname = message.from_user.first_name or "Player"
+        with db_conn() as conn:
+            cur = conn.execute(
+                "INSERT INTO reports (user_id, username, first_name, text, created_at) VALUES (?, ?, ?, ?, ?)",
+                (uid, uname, fname, text, now),
+            )
+            report_id = cur.lastrowid
+            conn.commit()
+
+        handle_str = f"@{uname}" if uname else "без username"
+        await notify_admin(
+            message.bot,
+            f"🚨 <b>Новый репорт #{report_id}</b>\n"
+            f"👤 {fname} ({handle_str}, ID: <code>{uid}</code>)\n"
+            f"📝 {text}",
+        )
+        await message.answer(f"✅ Репорт #{report_id} отправлен администратору.")
 
 
 async def handle_index(request: web.Request) -> web.Response:
@@ -761,6 +836,7 @@ async def handle_sell_item(request: web.Request) -> web.Response:
 
 
 async def handle_withdraw_item(request: web.Request) -> web.Response:
+    bot: Bot = request.app["bot"]
     data = await request.json()
     user_id = int(data.get("user_id", 0))
     item_uid = str(data.get("item_uid", ""))
@@ -776,6 +852,19 @@ async def handle_withdraw_item(request: web.Request) -> web.Response:
             (now, until, item_uid, user_id),
         )
         conn.commit()
+
+    is_nft = item["item_id"] in NFT_CATALOG or str(item_uid).startswith("nft_")
+    if is_nft:
+        uname = f"@{u['username']}" if u["username"] else "без username"
+        await notify_admin(
+            bot,
+            f"📤 <b>Заявка на вывод NFT</b>\n"
+            f"👤 {u['first_name']} ({uname}, ID: <code>{user_id}</code>)\n"
+            f"🎁 {item['emoji']} <b>{item['name']}</b> ({item['value']} ⭐)\n"
+            f"🔑 UID: <code>{item_uid}</code>\n"
+            f"⏳ Холд: 7 дней",
+        )
+
     return web.json_response({"withdraw_until": until, "state": build_state(user_id)})
 
 
