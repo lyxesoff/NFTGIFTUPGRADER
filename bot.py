@@ -35,6 +35,7 @@ DATA_DIR = Path("/data") if Path("/data").exists() else BASE_DIR
 DB_PATH = DATA_DIR / "bot_data.sqlite3"
 WEBAPP_DIR = BASE_DIR / "webapp"
 WEBAPP_HTML_PATH = WEBAPP_DIR / "index.html"
+WEBAPP_JS_PATH = WEBAPP_DIR / "script.js"
 WEBAPP_ASSETS_DIR = WEBAPP_DIR / "assets"
 
 WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600
@@ -64,7 +65,7 @@ CASES = {
         "subtitle": "Раз в 24 часа • 1–5 ⭐",
         "price": 0,
         "badge": "БЕСПЛАТНО",
-        "image": "/assets/freecase.jpg",
+        "image": "/assets/freecase.png",
         "is_daily": True,
         "pool": [
             {"kind": "stars", "id": "stars_1", "name": "1 ЗВЕЗДА", "value": 1, "rarity": "Common", "emoji": "⭐", "weight": 35},
@@ -80,7 +81,7 @@ CASES = {
         "subtitle": "Только премиальные NFT подарки",
         "price": 300,
         "badge": "300 ⭐",
-        "image": "/assets/casenft.jpg",
+        "image": "/assets/casenft.webp",
         "pool": [{"kind": "nft", "id": k, "weight": max(1, 2200 // max(100, v["value"]))} for k, v in NFT_ONLY_CATALOG.items()],
     },
     "random_box": {
@@ -89,7 +90,7 @@ CASES = {
         "subtitle": "10 ⭐, мишка, сердечко или NFT",
         "price": 100,
         "badge": "100 ⭐",
-        "image": "/assets/caserandom.jpg",
+        "image": "/assets/caserandom.png",
         "pool": [
             {"kind": "stars", "id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "rarity": "Common", "emoji": "⭐", "weight": 72},
             {"kind": "nft", "id": "cake", "name": "ТОРТИК", "value": 50, "rarity": "Common", "emoji": "🎂", "weight": 10},
@@ -390,6 +391,12 @@ async def handle_index(request: web.Request) -> web.Response:
     return web.Response(text=WEBAPP_HTML_PATH.read_text(encoding="utf-8"), content_type="text/html")
 
 
+async def handle_script(request: web.Request) -> web.Response:
+    if not WEBAPP_JS_PATH.exists():
+        return web.Response(text="webapp/script.js not found", status=404)
+    return web.Response(text=WEBAPP_JS_PATH.read_text(encoding="utf-8"), content_type="application/javascript")
+
+
 async def handle_asset(request: web.Request) -> web.Response:
     name = request.match_info.get("name", "")
     safe_name = Path(name).name
@@ -417,6 +424,20 @@ async def handle_state(request: web.Request) -> web.Response:
     if user_id <= 0:
         return web.json_response({"error": "user_id required"}, status=400)
     return web.json_response(build_state(user_id, request.query.get("username", ""), request.query.get("first_name", "Player")))
+
+
+async def handle_check_referrals(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    if user_id <= 0:
+        return web.json_response({"error": "user_id required"}, status=400)
+    u = ensure_user(user_id)
+    refs = int(u["referrals"] or 0)
+    return web.json_response({
+        "referrals": refs,
+        "message": f"Активных рефералов: {refs}. Награды за них уже учтены.",
+        "state": build_state(user_id),
+    })
 
 
 async def handle_create_invoice(request: web.Request) -> web.Response:
@@ -477,20 +498,6 @@ async def handle_open_case(request: web.Request) -> web.Response:
             won = {"kind": "nft", "uid": uid, **meta}
         conn.commit()
     return web.json_response({"won": won, "state": build_state(user_id)})
-
-
-async def handle_daily_spin(request: web.Request) -> web.Response:
-    data = await request.json()
-    user_id = int(data.get("user_id", 0))
-    u = ensure_user(user_id)
-    now = int(time.time())
-    if u["last_daily_spin"] and (now - u["last_daily_spin"]) < DAILY_SPIN_SECONDS:
-        return web.json_response({"error": "Рулетка доступна раз в 24 часа"}, status=400)
-    reward = random.choice([1, 1, 2, 4, 5])
-    with db_conn() as conn:
-        conn.execute("UPDATE users SET stars = stars + ?, last_daily_spin = ? WHERE user_id = ?", (reward, now, user_id))
-        conn.commit()
-    return web.json_response({"reward": reward, "state": build_state(user_id)})
 
 
 async def handle_claim_activity(request: web.Request) -> web.Response:
@@ -648,12 +655,13 @@ async def main() -> None:
     app = web.Application()
     app["bot"] = bot
     app.router.add_get("/", handle_index)
+    app.router.add_get("/script.js", handle_script)
     app.router.add_get("/assets/{name}", handle_asset)
     app.router.add_get("/health", handle_health)
     app.router.add_get("/api/state", handle_state)
+    app.router.add_post("/api/check_referrals", handle_check_referrals)
     app.router.add_post("/api/create_invoice", handle_create_invoice)
     app.router.add_post("/api/open_case", handle_open_case)
-    app.router.add_post("/api/daily_spin", handle_daily_spin)
     app.router.add_post("/api/claim_activity", handle_claim_activity)
     app.router.add_post("/api/buy_item", handle_buy_item)
     app.router.add_post("/api/upgrade", handle_upgrade)
