@@ -56,9 +56,6 @@ NFT_CATALOG = {
     "genie_lamp": {"id": "genie_lamp", "name": "GENIE LAMP", "value": 13542, "rarity": "Mythic", "emoji": "🪔", "image": "/assets/genie.png"},
 }
 
-# Тільки NFT без мішки та сердечка
-NFT_PURE_IDS = ["eternal_rose", "mini_oscar", "genie_lamp", "easter_egg", "mirage_lamp", "vice_cream", "ring", "diamond"]
-
 CASES = {
     "free_daily": {
         "id": "free_daily",
@@ -85,14 +82,13 @@ CASES = {
         "image": "/assets/casenft.webp",
         "easter_egg_chance": 0.04,
         "pool": [
-            {"kind": "nft", "id": "eternal_rose", "weight": 22},
-            {"kind": "nft", "id": "mini_oscar", "weight": 14},
-            {"kind": "nft", "id": "genie_lamp", "weight": 4},
-            {"kind": "nft", "id": "easter_egg", "weight": 18},
-            {"kind": "nft", "id": "mirage_lamp", "weight": 18},
+            {"kind": "nft", "id": "eternal_rose", "weight": 26},
+            {"kind": "nft", "id": "genie_lamp", "weight": 6},
+            {"kind": "nft", "id": "easter_egg", "weight": 22},
+            {"kind": "nft", "id": "mirage_lamp", "weight": 20},
             {"kind": "nft", "id": "vice_cream", "weight": 18},
-            {"kind": "nft", "id": "ring", "weight": 10},
-            {"kind": "nft", "id": "diamond", "weight": 10},
+            {"kind": "nft", "id": "ring", "weight": 12},
+            {"kind": "nft", "id": "diamond", "weight": 12},
         ],
     },
     "random_box": {
@@ -402,7 +398,7 @@ async def register_handlers(dp: Dispatcher) -> None:
                 (code, reward, max_uses, int(time.time())),
             )
             conn.commit()
-        await message.answer(f"✅ Промокод <b>{code}</b>: +{reward} ⭐ (ліміт {max_uses})", parse_mode="HTML")
+        await message.answer(f"✅ Промокод <b>{code}</b>: +{reward} ⭐ (лимит {max_uses})", parse_mode="HTML")
 
     @dp.callback_query(F.data == "adm:home")
     async def cb_admin(call: CallbackQuery):
@@ -411,7 +407,7 @@ async def register_handlers(dp: Dispatcher) -> None:
             return
         kb = InlineKeyboardMarkup(
             inline_keyboard=[
-                [InlineKeyboardButton(text="⭐ +500 собі", callback_data="adm:give500"), InlineKeyboardButton(text="⭐ +2000 собі", callback_data="adm:give2000")],
+                [InlineKeyboardButton(text="⭐ +500 себе", callback_data="adm:give500"), InlineKeyboardButton(text="⭐ +2000 себе", callback_data="adm:give2000")],
                 [InlineKeyboardButton(text=f"🛠 Техработы: {'ON' if is_maint_on() else 'OFF'}", callback_data="adm:tech")],
             ]
         )
