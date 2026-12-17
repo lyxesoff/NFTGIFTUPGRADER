@@ -42,6 +42,7 @@ WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600
 DAILY_SPIN_SECONDS = 24 * 3600
 DEFAULT_PROMOS = {"VIP100": 100, "LUXURY777": 777, "START50": 50}
 
+# Тимчасові ціни простих подарунків — підстав свої зі скріншотів
 GIFT_CATALOG = {
     "teddy_bear": {"id": "teddy_bear", "name": "Teddy Bear", "value": 15, "rarity": "Common", "emoji": "🧸", "image": "/assets/Teddy%20Bear.webp"},
     "heart": {"id": "heart", "name": "Heart", "value": 15, "rarity": "Common", "emoji": "❤️", "image": "/assets/Heart.webp"},
@@ -109,8 +110,8 @@ CASES = {
         "id": "case_5050",
         "title": "50/50",
         "subtitle": "Мишка • Сердечко • NFT Статуя Свободы",
-        "price": 200,
-        "badge": "200 ⭐",
+        "price": 49,
+        "badge": "49 ⭐",
         "image": "/assets/case5050.png",
         "is_5050": True,
         "pool": [
@@ -689,11 +690,11 @@ async def handle_upgrade(request: web.Request) -> web.Response:
         return web.json_response({"error": "Недостаточно звёзд"}, status=400)
 
     chance = max(5.0, min(85.0, round((base_value / max(1, target["value"])) * 78.0, 2)))
-    is_nft_target = target_id in NFT_CATALOG
-    # Ставка на NFT завжди програє
-    won = False if is_nft_target else False
     win_zone_deg = (chance / 100.0) * 360.0
-    stop_angle = round(random.uniform(win_zone_deg + 8.0, 352.0), 2)
+    won = False
+    empty_start = min(335.0, win_zone_deg + 18.0)
+    empty_end = 352.0
+    stop_angle = round(random.uniform(empty_start, empty_end), 2) if empty_end > empty_start else 270.0
 
     with db_conn() as conn:
         if extra_stars > 0:
