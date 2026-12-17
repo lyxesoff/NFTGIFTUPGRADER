@@ -375,7 +375,7 @@ def _craft_bounds(total_value: int, catalog_values: list[int]) -> tuple[int, int
         min_floor = max(50, int(total_value * 0.25))
         max_cap = max(385, int(total_value * 1.5))
     elif total_value < 1500:
-        min_floor = max(359, int(total_value * 0.45))
+        min_floor = max(500, int(total_value * 0.5))
         max_cap = max(3386, int(total_value * 1.8))
     else:
         min_floor = max(385, int(total_value * 0.55))
@@ -384,7 +384,7 @@ def _craft_bounds(total_value: int, catalog_values: list[int]) -> tuple[int, int
     if catalog_values:
         valid_floors = [v for v in sorted(set(catalog_values)) if v <= max(min_floor, int(total_value * 0.5))]
         if valid_floors and total_value >= 200:
-            min_floor = max(min_floor, valid_floors[-1])
+            min_floor = min(min_floor, valid_floors[-1])
     return min_floor, max_cap
 
 
