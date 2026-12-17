@@ -27,7 +27,7 @@ ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "huylop").lstrip("@")
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9147798084:AAHilbMu6HVOzhN_VxuUl1lBWpi622WaZnA").strip()
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://nftgiftupgrader.onrender.com").rstrip("/")
 BOT_USERNAME = os.getenv("BOT_USERNAME", "UpgraderGiftGame_bot").lstrip("@")
-MIN_DEPOSIT = int(os.getenv("MIN_DEPOSIT", "50"))
+MIN_DEPOSIT = int(os.getenv("MIN_DEPOSIT", "30"))
 PORT = int(os.getenv("PORT", "10000"))
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -49,14 +49,15 @@ NFT_CATALOG = {
     "vice_cream": {"id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦", "image": "/assets/vice_cream.png"},
     "mirage_lamp": {"id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮", "image": "/assets/mirage_lamp.png"},
     "easter_egg": {"id": "easter_egg", "name": "EASTER EGG", "value": 529, "rarity": "Rare", "emoji": "🥚", "image": "/assets/easter_egg.png"},
-    "heart_box": {"id": "heart_box", "name": "СЕРДЕЧКО", "value": 850, "rarity": "Epic", "emoji": "🩷", "image": "/assets/heart.png"},
+    "heart_box": {"id": "heart_box", "name": "СЕРДЕЧКО", "value": 850, "rarity": "Epic", "emoji": "❤️", "image": "/assets/heart.png"},
     "bear_nft": {"id": "bear_nft", "name": "МИШКА NFT", "value": 1490, "rarity": "Legendary", "emoji": "🧸", "image": "/assets/bear.png"},
     "eternal_rose": {"id": "eternal_rose", "name": "ETERNAL ROSE", "value": 3896, "rarity": "Mythic", "emoji": "🌹", "image": "/assets/rose.png"},
     "mini_oscar": {"id": "mini_oscar", "name": "MINI OSCAR", "value": 4930, "rarity": "Mythic", "emoji": "🏆", "image": "/assets/oscar.png"},
     "genie_lamp": {"id": "genie_lamp", "name": "GENIE LAMP", "value": 13542, "rarity": "Mythic", "emoji": "🪔", "image": "/assets/genie.png"},
 }
 
-NFT_ONLY_CATALOG = {k: v for k, v in NFT_CATALOG.items() if k not in ("cake", "diamond", "ring")}
+# Тільки NFT без мішки та сердечка
+NFT_PURE_IDS = ["eternal_rose", "mini_oscar", "genie_lamp", "easter_egg", "mirage_lamp", "vice_cream", "ring", "diamond"]
 
 CASES = {
     "free_daily": {
@@ -78,25 +79,36 @@ CASES = {
     "nft_gold": {
         "id": "nft_gold",
         "title": "NFT CASE",
-        "subtitle": "Только премиальные NFT подарки",
+        "subtitle": "Только NFT подарки + пасхалка",
         "price": 300,
         "badge": "300 ⭐",
         "image": "/assets/casenft.webp",
-        "pool": [{"kind": "nft", "id": k, "weight": max(1, 2200 // max(100, v["value"]))} for k, v in NFT_ONLY_CATALOG.items()],
+        "easter_egg_chance": 0.04,
+        "pool": [
+            {"kind": "nft", "id": "eternal_rose", "weight": 22},
+            {"kind": "nft", "id": "mini_oscar", "weight": 14},
+            {"kind": "nft", "id": "genie_lamp", "weight": 4},
+            {"kind": "nft", "id": "easter_egg", "weight": 18},
+            {"kind": "nft", "id": "mirage_lamp", "weight": 18},
+            {"kind": "nft", "id": "vice_cream", "weight": 18},
+            {"kind": "nft", "id": "ring", "weight": 10},
+            {"kind": "nft", "id": "diamond", "weight": 10},
+        ],
     },
     "random_box": {
         "id": "random_box",
         "title": "RANDOM CASE",
-        "subtitle": "10 ⭐, мишка, сердечко или NFT",
+        "subtitle": "5 NFT в рулетке • падают только мишка и роза",
         "price": 100,
         "badge": "100 ⭐",
         "image": "/assets/caserandom.png",
+        "rigged_ids": ["bear_nft", "eternal_rose"],
         "pool": [
-            {"kind": "stars", "id": "stars_10", "name": "10 ЗВЕЗД", "value": 10, "rarity": "Common", "emoji": "⭐", "weight": 72},
-            {"kind": "nft", "id": "cake", "name": "ТОРТИК", "value": 50, "rarity": "Common", "emoji": "🎂", "weight": 10},
-            {"kind": "nft", "id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎", "weight": 7},
-            {"kind": "nft", "id": "heart_box", "name": "СЕРДЕЧКО", "value": 850, "rarity": "Epic", "emoji": "🩷", "weight": 6},
-            {"kind": "nft", "id": "bear_nft", "name": "МИШКА NFT", "value": 1490, "rarity": "Legendary", "emoji": "🧸", "weight": 5},
+            {"kind": "nft", "id": "mini_oscar", "weight": 1},
+            {"kind": "nft", "id": "ring", "weight": 1},
+            {"kind": "nft", "id": "bear_nft", "weight": 50},
+            {"kind": "nft", "id": "eternal_rose", "weight": 50},
+            {"kind": "nft", "id": "diamond", "weight": 1},
         ],
     },
 }
@@ -222,7 +234,7 @@ def ensure_user(user_id: int, username: str = "", first_name: str = "", referrer
                 "name": r["name"],
                 "value": r["value"],
                 "rarity": r["rarity"],
-                "emoji": r["emoji"],
+                "emoji": "❤️" if r["item_id"] == "heart_box" else r["emoji"],
                 "image": r["image"] or NFT_CATALOG.get(r["item_id"], {}).get("image", ""),
                 "status": r["status"],
                 "withdraw_until": r["withdraw_until"],
@@ -299,6 +311,18 @@ def build_state(user_id: int, username: str = "", first_name: str = "") -> dict:
     u = ensure_user(user_id, username, first_name)
     now = int(time.time())
     daily_rem = max(0, (u["last_daily_spin"] + DAILY_SPIN_SECONDS) - now) if u["last_daily_spin"] else 0
+    admin_flag = is_admin(user_id, username or u["username"])
+    promos = []
+    if admin_flag:
+        with db_conn() as conn:
+            for r in conn.execute("SELECT code, reward, max_uses, used_by FROM promos ORDER BY created_at DESC").fetchall():
+                used_list = json.loads(r["used_by"] or "[]")
+                promos.append({
+                    "code": r["code"],
+                    "reward": r["reward"],
+                    "uses": len(used_list),
+                    "max_uses": r["max_uses"],
+                })
     return {
         "user": {
             "id": u["user_id"],
@@ -312,7 +336,10 @@ def build_state(user_id: int, username: str = "", first_name: str = "") -> dict:
             "daily_remaining_seconds": daily_rem,
             "referral_link": f"https://t.me/{BOT_USERNAME}?start=ref_{u['user_id']}",
             "min_deposit": MIN_DEPOSIT,
+            "is_admin": admin_flag,
         },
+        "maintenance": is_maint_on(),
+        "admin_promos": promos,
         "cases": [enrich_case(c) for c in CASES.values()],
         "inventory": [
             {**it, "remaining_seconds": max(0, (it["withdraw_until"] or now) - now) if it["status"] == "withdrawing" else 0}
@@ -357,22 +384,55 @@ async def register_handlers(dp: Dispatcher) -> None:
             bal = give_stars(message.from_user.id, int(parts[1]))
             await message.answer(f"✅ Баланс: <b>{bal} ⭐</b>", parse_mode="HTML")
 
-    @dp.message(Command("tech"))
-    async def cmd_tech(message: Message):
+    @dp.message(Command("promo"))
+    async def cmd_promo(message: Message):
         if not is_admin(message.from_user.id, message.from_user.username):
             return
         parts = (message.text or "").split()
-        if len(parts) == 2 and parts[1].lower() in ("on", "off"):
-            set_maint(parts[1].lower() == "on")
-            await message.answer("✅ Техработы обновлены")
+        if len(parts) < 3 or not parts[2].isdigit():
+            await message.answer("Формат: <code>/promo CODE 250 100</code>", parse_mode="HTML")
+            return
+        code = parts[1].strip().upper()
+        reward = int(parts[2])
+        max_uses = int(parts[3]) if len(parts) >= 4 and parts[3].isdigit() else 100
+        with db_conn() as conn:
+            conn.execute(
+                "INSERT INTO promos (code, reward, max_uses, used_by, created_at) VALUES (?, ?, ?, '[]', ?) "
+                "ON CONFLICT(code) DO UPDATE SET reward = excluded.reward, max_uses = excluded.max_uses",
+                (code, reward, max_uses, int(time.time())),
+            )
+            conn.commit()
+        await message.answer(f"✅ Промокод <b>{code}</b>: +{reward} ⭐ (ліміт {max_uses})", parse_mode="HTML")
 
     @dp.callback_query(F.data == "adm:home")
     async def cb_admin(call: CallbackQuery):
         if not is_admin(call.from_user.id, call.from_user.username):
             await call.answer("Нет прав", show_alert=True)
             return
-        await call.message.answer(f"👑 Админ @{ADMIN_USERNAME} • Техработы: {'ON' if is_maint_on() else 'OFF'}")
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="⭐ +500 собі", callback_data="adm:give500"), InlineKeyboardButton(text="⭐ +2000 собі", callback_data="adm:give2000")],
+                [InlineKeyboardButton(text=f"🛠 Техработы: {'ON' if is_maint_on() else 'OFF'}", callback_data="adm:tech")],
+            ]
+        )
+        await call.message.answer(f"👑 Админ @{ADMIN_USERNAME}\nКоманда промокода: <code>/promo VIP500 500 50</code>", reply_markup=kb, parse_mode="HTML")
         await call.answer()
+
+    @dp.callback_query(F.data.startswith("adm:give"))
+    async def cb_admin_give(call: CallbackQuery):
+        if not is_admin(call.from_user.id, call.from_user.username):
+            return
+        amt = 2000 if call.data.endswith("2000") else 500
+        bal = give_stars(call.from_user.id, amt)
+        await call.answer(f"+{amt} ⭐! Баланс: {bal}", show_alert=True)
+
+    @dp.callback_query(F.data == "adm:tech")
+    async def cb_admin_tech(call: CallbackQuery):
+        if not is_admin(call.from_user.id, call.from_user.username):
+            return
+        new_val = not is_maint_on()
+        set_maint(new_val)
+        await call.answer(f"Техработы: {'ON' if new_val else 'OFF'}", show_alert=True)
 
     @dp.pre_checkout_query()
     async def on_pre_checkout(q: PreCheckoutQuery):
@@ -467,6 +527,7 @@ async def handle_open_case(request: web.Request) -> web.Response:
         return web.json_response({"error": "Неверный запрос"}, status=400)
     u = ensure_user(user_id)
     now = int(time.time())
+
     if case.get("is_daily"):
         if u["last_daily_spin"] and (now - u["last_daily_spin"]) < DAILY_SPIN_SECONDS:
             return web.json_response({"error": "Бесплатный кейс доступен раз в 24 часа"}, status=400)
@@ -479,25 +540,82 @@ async def handle_open_case(request: web.Request) -> web.Response:
             "won": {"kind": "stars", "id": picked["id"], "name": picked["name"], "value": stars_win, "rarity": picked["rarity"], "emoji": "⭐", "image": ""},
             "state": build_state(user_id),
         })
+
     if u["stars"] < case["price"]:
         return web.json_response({"error": "Недостаточно звёзд"}, status=400)
+
+    easter_bonus = 0
+    if case_id == "nft_gold" and random.random() < float(case.get("easter_egg_chance", 0)):
+        easter_bonus = 15
+
     with db_conn() as conn:
         conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (case["price"], user_id))
-        picked = random.choices(case["pool"], weights=[p["weight"] for p in case["pool"]], k=1)[0]
-        if picked["kind"] == "stars":
-            amt = int(picked["value"])
-            conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (amt, user_id))
-            won = {"kind": "stars", "id": picked["id"], "name": picked["name"], "value": amt, "rarity": picked["rarity"], "emoji": picked["emoji"], "image": ""}
+        if easter_bonus:
+            conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (easter_bonus, user_id))
+
+        if case.get("rigged_ids"):
+            chosen_nft_id = random.choice(case["rigged_ids"])
+            meta = NFT_CATALOG[chosen_nft_id]
         else:
+            picked = random.choices(case["pool"], weights=[p["weight"] for p in case["pool"]], k=1)[0]
             meta = NFT_CATALOG[picked["id"]]
-            uid = f"nft_{int(time.time()*1000)}_{random.randint(1000,9999)}"
-            conn.execute(
-                "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, image, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored')",
-                (uid, user_id, meta["id"], meta["name"], meta["value"], meta["rarity"], meta["emoji"], meta["image"]),
-            )
-            won = {"kind": "nft", "uid": uid, **meta}
+
+        uid = f"nft_{int(time.time()*1000)}_{random.randint(1000,9999)}"
+        conn.execute(
+            "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, image, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored')",
+            (uid, user_id, meta["id"], meta["name"], meta["value"], meta["rarity"], meta["emoji"], meta["image"]),
+        )
         conn.commit()
-    return web.json_response({"won": won, "state": build_state(user_id)})
+
+    won = {"kind": "nft", "uid": uid, **meta}
+    return web.json_response({
+        "won": won,
+        "easter_egg": f"🥚 Пасхалка! +{easter_bonus} ⭐ бонусом" if easter_bonus else "",
+        "state": build_state(user_id),
+    })
+
+
+async def handle_admin_give(request: web.Request) -> web.Response:
+    data = await request.json()
+    admin_id = int(data.get("admin_id", 0))
+    if not is_admin(admin_id):
+        return web.json_response({"error": "Доступ запрещён"}, status=403)
+    target_id = int(data.get("target_id", admin_id) or admin_id)
+    amount = int(data.get("amount", 0))
+    if amount <= 0 or amount > 1000000:
+        return web.json_response({"error": "Неверная сумма"}, status=400)
+    give_stars(target_id, amount)
+    return web.json_response({"given": amount, "state": build_state(admin_id)})
+
+
+async def handle_admin_promo(request: web.Request) -> web.Response:
+    data = await request.json()
+    admin_id = int(data.get("admin_id", 0))
+    if not is_admin(admin_id):
+        return web.json_response({"error": "Доступ запрещён"}, status=403)
+    code = str(data.get("code", "")).strip().upper()
+    reward = int(data.get("reward", 0))
+    max_uses = max(1, int(data.get("max_uses", 100) or 100))
+    if not code or reward <= 0:
+        return web.json_response({"error": "Укажите код и награду"}, status=400)
+    with db_conn() as conn:
+        conn.execute(
+            "INSERT INTO promos (code, reward, max_uses, used_by, created_at) VALUES (?, ?, ?, '[]', ?) "
+            "ON CONFLICT(code) DO UPDATE SET reward = excluded.reward, max_uses = excluded.max_uses",
+            (code, reward, max_uses, int(time.time())),
+        )
+        conn.commit()
+    return web.json_response({"code": code, "reward": reward, "state": build_state(admin_id)})
+
+
+async def handle_admin_tech(request: web.Request) -> web.Response:
+    data = await request.json()
+    admin_id = int(data.get("admin_id", 0))
+    if not is_admin(admin_id):
+        return web.json_response({"error": "Доступ запрещён"}, status=403)
+    enabled = bool(data.get("enabled", False))
+    set_maint(enabled)
+    return web.json_response({"maintenance": enabled, "state": build_state(admin_id)})
 
 
 async def handle_claim_activity(request: web.Request) -> web.Response:
@@ -668,6 +786,9 @@ async def main() -> None:
     app.router.add_post("/api/sell_item", handle_sell_item)
     app.router.add_post("/api/withdraw_item", handle_withdraw_item)
     app.router.add_post("/api/redeem_promo", handle_redeem_promo)
+    app.router.add_post("/api/admin/give", handle_admin_give)
+    app.router.add_post("/api/admin/promo", handle_admin_promo)
+    app.router.add_post("/api/admin/tech", handle_admin_tech)
 
     runner = web.AppRunner(app)
     await runner.setup()
