@@ -42,80 +42,32 @@ WITHDRAW_HOLD_SECONDS = 7 * 24 * 3600
 DAILY_SPIN_SECONDS = 24 * 3600
 DEFAULT_PROMOS = {"VIP100": 100, "LUXURY777": 777, "START50": 50}
 
-NFT_CATALOG = {
-    "choco_almond": {
-        "id": "choco_almond",
-        "name": "Choco Almond",
-        "value": 359,
-        "rarity": "Rare",
-        "emoji": "🍫",
-        "image": "/assets/Choco%20Almond.webp",
-    },
-    "quarterback": {
-        "id": "quarterback",
-        "name": "Quarterback",
-        "value": 385,
-        "rarity": "Epic",
-        "emoji": "🗽",
-        "image": "/assets/Quarterback.webp",
-    },
-    "snoop_dog": {
-        "id": "snoop_dog",
-        "name": "SnoopDog",
-        "value": 400,
-        "rarity": "Legendary",
-        "emoji": "🐶",
-        "image": "/assets/SnoopDog.webp",
-    },
-    "spicy_beef": {
-        "id": "spicy_beef",
-        "name": "Spicy Beef",
-        "value": 359,
-        "rarity": "Rare",
-        "emoji": "🍜",
-        "image": "/assets/Spicy%20Beef.webp",
-    },
-    "striker": {
-        "id": "striker",
-        "name": "Striker",
-        "value": 359,
-        "rarity": "Legendary",
-        "emoji": "🎒",
-        "image": "/assets/Striker.webp",
-    },
-    "tribal_totem": {
-        "id": "tribal_totem",
-        "name": "Tribal Totem",
-        "value": 359,
-        "rarity": "Epic",
-        "emoji": "🔥",
-        "image": "/assets/Tribal%20Totem.webp",
-    },
-    "twin_peaks": {
-        "id": "twin_peaks",
-        "name": "Twin Peaks",
-        "value": 359,
-        "rarity": "Mythic",
-        "emoji": "🧦",
-        "image": "/assets/Twin%20Peaks.webp",
-    },
-    "sharp_tongue": {
-        "id": "sharp_tongue",
-        "name": "Sharp Tongue",
-        "value": 3386,
-        "rarity": "Mythic",
-        "emoji": "💋",
-        "image": "/assets/Sharp%20Tongue.webp",
-    },
-    "ice_crystal": {
-        "id": "ice_crystal",
-        "name": "Ice Crystal",
-        "value": 5643,
-        "rarity": "Mythic",
-        "emoji": "🧊",
-        "image": "/assets/Ice%20Crystal.webp",
-    },
+# Тимчасові ціни — підстав свої зі скріншотів
+GIFT_CATALOG = {
+    "teddy_bear": {"id": "teddy_bear", "name": "Teddy Bear", "value": 15, "rarity": "Common", "emoji": "🧸", "image": "/assets/Teddy%20Bear.webp"},
+    "heart": {"id": "heart", "name": "Heart", "value": 15, "rarity": "Common", "emoji": "❤️", "image": "/assets/Heart.webp"},
+    "gift_box": {"id": "gift_box", "name": "Gift Box", "value": 25, "rarity": "Common", "emoji": "🎁", "image": "/assets/Gift%20Box.webp"},
+    "rose": {"id": "rose", "name": "Rose", "value": 25, "rarity": "Common", "emoji": "🌹", "image": "/assets/Rose.webp"},
+    "birthday_cake": {"id": "birthday_cake", "name": "Birthday Cake", "value": 50, "rarity": "Rare", "emoji": "🎂", "image": "/assets/Birthday%20Cake.webp"},
+    "flowers": {"id": "flowers", "name": "Flowers", "value": 50, "rarity": "Rare", "emoji": "💐", "image": "/assets/Flowers.webp"},
+    "rocket": {"id": "rocket", "name": "Rocket", "value": 50, "rarity": "Rare", "emoji": "🚀", "image": "/assets/Rocket.webp"},
+    "trophy": {"id": "trophy", "name": "Trophy", "value": 100, "rarity": "Epic", "emoji": "🏆", "image": "/assets/Trophy.webp"},
+    "diamond": {"id": "diamond", "name": "Diamond", "value": 100, "rarity": "Epic", "emoji": "💎", "image": "/assets/Diamond.webp"},
 }
+
+NFT_CATALOG = {
+    "choco_almond": {"id": "choco_almond", "name": "Choco Almond", "value": 359, "rarity": "Rare", "emoji": "🍫", "image": "/assets/Choco%20Almond.webp"},
+    "quarterback": {"id": "quarterback", "name": "Quarterback", "value": 385, "rarity": "Epic", "emoji": "🗽", "image": "/assets/Quarterback.webp"},
+    "snoop_dog": {"id": "snoop_dog", "name": "SnoopDog", "value": 400, "rarity": "Legendary", "emoji": "🐶", "image": "/assets/SnoopDog.webp"},
+    "spicy_beef": {"id": "spicy_beef", "name": "Spicy Beef", "value": 359, "rarity": "Rare", "emoji": "🍜", "image": "/assets/Spicy%20Beef.webp"},
+    "striker": {"id": "striker", "name": "Striker", "value": 359, "rarity": "Legendary", "emoji": "🎒", "image": "/assets/Striker.webp"},
+    "tribal_totem": {"id": "tribal_totem", "name": "Tribal Totem", "value": 359, "rarity": "Epic", "emoji": "🔥", "image": "/assets/Tribal%20Totem.webp"},
+    "twin_peaks": {"id": "twin_peaks", "name": "Twin Peaks", "value": 359, "rarity": "Mythic", "emoji": "🧦", "image": "/assets/Twin%20Peaks.webp"},
+    "sharp_tongue": {"id": "sharp_tongue", "name": "Sharp Tongue", "value": 3386, "rarity": "Mythic", "emoji": "💋", "image": "/assets/Sharp%20Tongue.webp"},
+    "ice_crystal": {"id": "ice_crystal", "name": "Ice Crystal", "value": 5643, "rarity": "Mythic", "emoji": "🧊", "image": "/assets/Ice%20Crystal.webp"},
+}
+
+ITEM_CATALOG = {**GIFT_CATALOG, **NFT_CATALOG}
 
 CASES = {
     "free_daily": {
@@ -157,15 +109,23 @@ CASES = {
     "random_box": {
         "id": "random_box",
         "title": "RANDOM CASE",
-        "subtitle": "3 NFT • выпадение отключено",
+        "subtitle": "Простые подарки • NFT не падают",
         "price": 100,
         "badge": "100 ⭐",
         "image": "/assets/caserandom.png",
-        "no_drop": True,
+        "block_nft_drop": True,
         "pool": [
-            {"kind": "nft", "id": "spicy_beef", "weight": 0},
-            {"kind": "nft", "id": "choco_almond", "weight": 0},
-            {"kind": "nft", "id": "tribal_totem", "weight": 0},
+            {"kind": "gift", "id": "diamond", "weight": 10},
+            {"kind": "gift", "id": "teddy_bear", "weight": 15},
+            {"kind": "gift", "id": "heart", "weight": 15},
+            {"kind": "gift", "id": "gift_box", "weight": 12},
+            {"kind": "gift", "id": "rose", "weight": 12},
+            {"kind": "gift", "id": "birthday_cake", "weight": 10},
+            {"kind": "gift", "id": "flowers", "weight": 9},
+            {"kind": "gift", "id": "rocket", "weight": 8},
+            {"kind": "gift", "id": "trophy", "weight": 6},
+            {"kind": "nft", "id": "sharp_tongue", "weight": 10},
+            {"kind": "nft", "id": "ice_crystal", "weight": 10},
         ],
     },
 }
@@ -292,7 +252,7 @@ def ensure_user(user_id: int, username: str = "", first_name: str = "", referrer
                 "value": r["value"],
                 "rarity": r["rarity"],
                 "emoji": r["emoji"],
-                "image": r["image"] or NFT_CATALOG.get(r["item_id"], {}).get("image", ""),
+                "image": r["image"] or ITEM_CATALOG.get(r["item_id"], {}).get("image", ""),
                 "status": r["status"],
                 "withdraw_until": r["withdraw_until"],
             }
@@ -337,9 +297,9 @@ def give_stars(user_id: int, amount: int, is_deposit: bool = False) -> int:
 def enrich_case(case: dict) -> dict:
     drops = []
     for p in case["pool"]:
-        if p["kind"] == "nft":
-            meta = NFT_CATALOG[p["id"]]
-            drops.append({**meta, "kind": "nft", "weight": p["weight"]})
+        if p["kind"] in ("nft", "gift"):
+            meta = ITEM_CATALOG[p["id"]]
+            drops.append({**meta, "kind": p["kind"], "weight": p["weight"]})
         else:
             drops.append({
                 "id": p["id"],
@@ -619,22 +579,28 @@ async def handle_open_case(request: web.Request) -> web.Response:
     if case_id == "nft_gold" and random.random() < float(case.get("easter_egg_chance", 0)):
         easter_bonus = 15
 
+    pool = case["pool"]
+    if case.get("block_nft_drop"):
+        pool = [p for p in pool if p["kind"] != "nft" and p.get("weight", 0) > 0]
+    else:
+        pool = [p for p in pool if p.get("weight", 0) > 0]
+
+    picked = random.choices(pool, weights=[p["weight"] for p in pool], k=1)[0]
+    meta = ITEM_CATALOG[picked["id"]]
+
     with db_conn() as conn:
         conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (case["price"], user_id))
         if easter_bonus:
             conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (easter_bonus, user_id))
 
-        picked = random.choices(case["pool"], weights=[p["weight"] for p in case["pool"]], k=1)[0]
-        meta = NFT_CATALOG[picked["id"]]
-
-        uid = f"nft_{int(time.time()*1000)}_{random.randint(1000,9999)}"
+        uid = f"{picked['kind']}_{int(time.time()*1000)}_{random.randint(1000,9999)}"
         conn.execute(
             "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, image, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored')",
             (uid, user_id, meta["id"], meta["name"], meta["value"], meta["rarity"], meta["emoji"], meta["image"]),
         )
         conn.commit()
 
-    won = {"kind": "nft", "uid": uid, **meta}
+    won = {"kind": picked["kind"], "uid": uid, **meta}
     return web.json_response({
         "won": won,
         "easter_egg": f"🥚 Пасхалка! +{easter_bonus} ⭐ бонусом" if easter_bonus else "",
