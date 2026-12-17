@@ -6,6 +6,7 @@ import random
 import sqlite3
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F
@@ -43,24 +44,69 @@ DAILY_SPIN_SECONDS = 24 * 3600
 DEFAULT_PROMOS = {"VIP100": 100, "LUXURY777": 777, "START50": 50}
 
 NFT_CATALOG = {
-    "cake": {"id": "cake", "name": "ТОРТИК", "value": 50, "rarity": "Common", "emoji": "🎂", "image": "/assets/cake.png"},
-    "diamond": {"id": "diamond", "name": "DIAMOND", "value": 100, "rarity": "Epic", "emoji": "💎", "image": "/assets/diamond.png"},
-    "ring": {"id": "ring", "name": "RING", "value": 150, "rarity": "Epic", "emoji": "💍", "image": "/assets/ring.png"},
-    "vice_cream": {"id": "vice_cream", "name": "VICE CREAM", "value": 417, "rarity": "Rare", "emoji": "🍦", "image": "/assets/vice_cream.png"},
-    "mirage_lamp": {"id": "mirage_lamp", "name": "MIRAGE LAMP", "value": 518, "rarity": "Rare", "emoji": "🏮", "image": "/assets/mirage_lamp.png"},
-    "easter_egg": {"id": "easter_egg", "name": "EASTER EGG", "value": 529, "rarity": "Rare", "emoji": "🥚", "image": "/assets/easter_egg.png"},
-    "heart_box": {"id": "heart_box", "name": "СЕРДЕЧКО", "value": 850, "rarity": "Epic", "emoji": "❤️", "image": "/assets/heart.png"},
-    "bear_nft": {"id": "bear_nft", "name": "МИШКА NFT", "value": 1490, "rarity": "Legendary", "emoji": "🧸", "image": "/assets/bear.png"},
-    "eternal_rose": {"id": "eternal_rose", "name": "ETERNAL ROSE", "value": 3896, "rarity": "Mythic", "emoji": "🌹", "image": "/assets/rose.png"},
-    "mini_oscar": {"id": "mini_oscar", "name": "MINI OSCAR", "value": 4930, "rarity": "Mythic", "emoji": "🏆", "image": "/assets/oscar.png"},
-    "genie_lamp": {"id": "genie_lamp", "name": "GENIE LAMP", "value": 13542, "rarity": "Mythic", "emoji": "🪔", "image": "/assets/genie.png"},
-    "snoop_dog": {"id": "snoop_dog", "name": "SnoopDog", "value": 2600, "rarity": "Legendary", "emoji": "🐶", "image": "/assets/snoop_dog.png"},
-    "tribal_totem": {"id": "tribal_totem", "name": "Tribal Totem", "value": 1850, "rarity": "Epic", "emoji": "🗿", "image": "/assets/tribal_totem.png"},
-    "quarterback": {"id": "quarterback", "name": "Quarterback", "value": 2200, "rarity": "Epic", "emoji": "🏈", "image": "/assets/quarterback.png"},
-    "spicy_beef": {"id": "spicy_beef", "name": "Spicy Beef", "value": 640, "rarity": "Rare", "emoji": "🥩", "image": "/assets/spicy_beef.png"},
-    "choco_almond": {"id": "choco_almond", "name": "Choco Almond", "value": 720, "rarity": "Rare", "emoji": "🍫", "image": "/assets/choco_almond.png"},
-    "striker": {"id": "striker", "name": "Striker", "value": 3100, "rarity": "Legendary", "emoji": "⚽", "image": "/assets/striker.png"},
-    "twin_peaks": {"id": "twin_peaks", "name": "Twin Peaks", "value": 4200, "rarity": "Mythic", "emoji": "🏔️", "image": "/assets/twin_peaks.png"},
+    "choco_almond": {
+        "id": "choco_almond",
+        "name": "Choco Almond",
+        "value": 720,
+        "rarity": "Rare",
+        "emoji": "🍫",
+        "image": "/assets/Choco%20Almond.webp",
+        "file": "Choco Almond.webp",
+    },
+    "quarterback": {
+        "id": "quarterback",
+        "name": "Quarterback",
+        "value": 2200,
+        "rarity": "Epic",
+        "emoji": "🏈",
+        "image": "/assets/Quarterback.webp",
+        "file": "Quarterback.webp",
+    },
+    "snoop_dog": {
+        "id": "snoop_dog",
+        "name": "SnoopDog",
+        "value": 2600,
+        "rarity": "Legendary",
+        "emoji": "🐶",
+        "image": "/assets/SnoopDog.webp",
+        "file": "SnoopDog.webp",
+    },
+    "spicy_beef": {
+        "id": "spicy_beef",
+        "name": "Spicy Beef",
+        "value": 640,
+        "rarity": "Rare",
+        "emoji": "🥩",
+        "image": "/assets/Spicy%20Beef.webp",
+        "file": "Spicy Beef.webp",
+    },
+    "striker": {
+        "id": "striker",
+        "name": "Striker",
+        "value": 3100,
+        "rarity": "Legendary",
+        "emoji": "⚽",
+        "image": "/assets/Striker.webp",
+        "file": "Striker.webp",
+    },
+    "tribal_totem": {
+        "id": "tribal_totem",
+        "name": "Tribal Totem",
+        "value": 1850,
+        "rarity": "Epic",
+        "emoji": "🗿",
+        "image": "/assets/Tribal%20Totem.webp",
+        "file": "Tribal Totem.webp",
+    },
+    "twin_peaks": {
+        "id": "twin_peaks",
+        "name": "Twin Peaks",
+        "value": 4200,
+        "rarity": "Mythic",
+        "emoji": "🏔️",
+        "image": "/assets/Twin%20Peaks.webp",
+        "file": "Twin Peaks.webp",
+    },
 }
 
 CASES = {
@@ -89,7 +135,6 @@ CASES = {
         "image": "/assets/casenft.webp",
         "easter_egg_chance": 0.04,
         "pool": [
-            {"kind": "nft", "id": "genie_lamp", "weight": 6},
             {"kind": "nft", "id": "twin_peaks", "weight": 12},
             {"kind": "nft", "id": "striker", "weight": 15},
             {"kind": "nft", "id": "snoop_dog", "weight": 18},
@@ -97,9 +142,6 @@ CASES = {
             {"kind": "nft", "id": "tribal_totem", "weight": 22},
             {"kind": "nft", "id": "choco_almond", "weight": 26},
             {"kind": "nft", "id": "spicy_beef", "weight": 28},
-            {"kind": "nft", "id": "easter_egg", "weight": 24},
-            {"kind": "nft", "id": "mirage_lamp", "weight": 24},
-            {"kind": "nft", "id": "vice_cream", "weight": 26},
         ],
     },
     "random_box": {
@@ -117,6 +159,10 @@ CASES = {
         ],
     },
 }
+
+
+def public_nft_meta(meta: dict) -> dict:
+    return {k: v for k, v in meta.items() if k != "file"}
 
 
 def is_admin(user_id: int | None, username: str | None = None) -> bool:
@@ -239,7 +285,7 @@ def ensure_user(user_id: int, username: str = "", first_name: str = "", referrer
                 "name": r["name"],
                 "value": r["value"],
                 "rarity": r["rarity"],
-                "emoji": "❤️" if r["item_id"] == "heart_box" else r["emoji"],
+                "emoji": r["emoji"],
                 "image": r["image"] or NFT_CATALOG.get(r["item_id"], {}).get("image", ""),
                 "status": r["status"],
                 "withdraw_until": r["withdraw_until"],
@@ -286,7 +332,7 @@ def enrich_case(case: dict) -> dict:
     drops = []
     for p in case["pool"]:
         if p["kind"] == "nft":
-            meta = NFT_CATALOG[p["id"]]
+            meta = public_nft_meta(NFT_CATALOG[p["id"]])
             drops.append({**meta, "kind": "nft", "weight": p["weight"]})
         else:
             drops.append({
@@ -317,6 +363,7 @@ def build_state(user_id: int, username: str = "", first_name: str = "") -> dict:
     u = ensure_user(user_id, username, first_name)
     now = int(time.time())
     daily_rem = max(0, (u["last_daily_spin"] + DAILY_SPIN_SECONDS) - now) if u["last_daily_spin"] else 0
+    shop_items = [public_nft_meta(x) for x in sorted(NFT_CATALOG.values(), key=lambda x: x["value"])]
     return {
         "user": {
             "id": u["user_id"],
@@ -337,7 +384,7 @@ def build_state(user_id: int, username: str = "", first_name: str = "") -> dict:
             {**it, "remaining_seconds": max(0, (it["withdraw_until"] or now) - now) if it["status"] == "withdrawing" else 0}
             for it in u["inventory"]
         ],
-        "shop_items": sorted(NFT_CATALOG.values(), key=lambda x: x["value"]),
+        "shop_items": shop_items,
         "server_now": now,
     }
 
@@ -573,7 +620,7 @@ async def handle_open_case(request: web.Request) -> web.Response:
             conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (easter_bonus, user_id))
 
         picked = random.choices(case["pool"], weights=[p["weight"] for p in case["pool"]], k=1)[0]
-        meta = NFT_CATALOG[picked["id"]]
+        meta = public_nft_meta(NFT_CATALOG[picked["id"]])
 
         uid = f"nft_{int(time.time()*1000)}_{random.randint(1000,9999)}"
         conn.execute(
@@ -608,9 +655,10 @@ async def handle_buy_item(request: web.Request) -> web.Response:
     data = await request.json()
     user_id = int(data.get("user_id", 0))
     item_id = str(data.get("item_id", ""))
-    meta = NFT_CATALOG.get(item_id)
-    if not meta:
+    raw_meta = NFT_CATALOG.get(item_id)
+    if not raw_meta:
         return web.json_response({"error": "Подарок не найден"}, status=404)
+    meta = public_nft_meta(raw_meta)
     u = ensure_user(user_id)
     if u["stars"] < meta["value"]:
         return web.json_response({"error": "Недостаточно звёзд"}, status=400)
