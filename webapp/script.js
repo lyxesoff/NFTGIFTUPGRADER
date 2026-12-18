@@ -13,33 +13,52 @@ const user = tg?.initDataUnsafe?.user || {
 const CASE_ASSETS = {
   free_daily: "/assets/freecase.png",
   nft_gold: "/assets/casenft.webp",
+  case_5050: "/assets/case5050.webp",
   random_box: "/assets/caserandom.png",
 };
 
 let state = null;
-let currentView = "upgrade";
+let currentView = "craft";
 let currentSub = "inv";
-let selectedInvUid = "";
-let selectedTargetId = "cake";
+let craftUids = [];
 let activeCase = null;
 let spinning = false;
 let invExpanded = false;
+let shakeTimer = null;
 
 const el = (id) => document.getElementById(id);
 
-const showToast = (icon, title, desc) => {
-  el("toastIcon").textContent = icon;
+function showToast(content, title, desc, options = {}) {
+  const { isNftTopDrop = false } = options;
+  const box = el("toastBox");
+  const iconEl = el("toastIcon");
+  if (shakeTimer) { clearTimeout(shakeTimer); shakeTimer = null; }
+  box.classList.toggle("top-drop", Boolean(isNftTopDrop));
+  iconEl.classList.remove("shake-2s");
+  if (typeof content === "object" && content !== null) {
+    iconEl.innerHTML = mediaHtml(content, 76);
+    attachImgFallbacks(iconEl);
+  } else {
+    iconEl.textContent = content || "🎁";
+  }
   el("toastTitle").textContent = title;
   el("toastDesc").textContent = desc;
   el("toast").classList.add("show");
+  if (isNftTopDrop) {
+    void iconEl.offsetWidth;
+    iconEl.classList.add("shake-2s");
+    shakeTimer = setTimeout(() => iconEl.classList.remove("shake-2s"), 2000);
+  }
+}
+
+el("toastOk").onclick = () => {
+  if (shakeTimer) { clearTimeout(shakeTimer); shakeTimer = null; }
+  el("toastIcon").classList.remove("shake-2s");
+  el("toastBox").classList.remove("top-drop");
+  el("toast").classList.remove("show");
 };
 
-el("toastOk").onclick = () => el("toast").classList.remove("show");
-
-function safeEmoji(item) {
-  if (item?.id === "heart_box") return "❤️";
-  return item?.emoji || "🎁";
-}
+function safeEmoji(item) { return item?.id === "heart_box" ? "❤️" : (item?.emoji || "🎁"); }
 
 function mediaHtml(item, size = 34) {
   const fb = safeEmoji(item);
@@ -70,22 +89,13 @@ document.querySelectorAll(".nav-btn").forEach((b) => (b.onclick = () => setView(
 el("hdrProfileBtn").onclick = () => setView("profile");
 el("hdrPlusBtn").onclick = () => el("depositModal").classList.add("open");
 el("closeDepositBtn").onclick = () => el("depositModal").classList.remove("open");
-el("chooseShopBtn").onclick = () => {
-  currentSub = "shop";
-  renderSubtab();
-};
 
-document.querySelectorAll(".dep-preset").forEach((b) => {
-  b.onclick = () => {
-    el("depCustomInp").value = b.dataset.amt;
-  };
-});
+document.querySelectorAll(".dep-preset").forEach((b) => { b.onclick = () => { el("depCustomInp").value = b.dataset.amt; }; });
 
 async function payStars(amount) {
   const amt = Math.max(30, Number(amount || 30));
   const r = await fetch("/api/create_invoice", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
+    method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ user_id: user.id, amount: amt }),
   });
   const d = await r.json();
@@ -98,17 +108,62 @@ async function payStars(amount) {
 el("depPayBtn").onclick = () => payStars(el("depCustomInp").value);
 
 async function loadState() {
-  const r = await fetch(
-    `/api/state?user_id=${user.id}&username=${encodeURIComponent(user.username || "")}&first_name=${encodeURIComponent(user.first_name || "")}`
-  );
+  const r = await fetch(`/api/state?user_id=${user.id}&username=${encodeURIComponent(user.username || "")}&first_name=${encodeURIComponent(user.first_name || "")}`);
   state = await r.json();
   renderAll();
 }
 
+function renderCraftSlots(stored) {
+  const map = new Map(stored.map((it) => [it.uid, it]));
+  craftUids = craftUids.filter((uid) => map.has(uid)).slice(0, 9);
+  let totalValue = 0;
+  const grid = el("craftSlotsGrid");
+  grid.innerHTML = Array.from({ length: 9 }, (_, i) => {
+    const uid = craftUids[i];
+    const it = uid ? map.get(uid) : null;
+    if (it) totalValue += Number(it.value || 0);
+    if (!it) {
+      return `<div class="craft-slot" onclick="focusCraftInv()"><span class="craft-slot-num">${i + 1}</span><div style="font-size:20px;opacity:0.55;">＋</div><div style="font-size:10px;color:var(--muted);margin-top:2px;">Пусто</div></div>`;
+    }
+    return `<div class="craft-slot filled" onclick="removeCraftUid('${it.uid}')"><span class="craft-slot-num">${i + 1}</span><div style="font-size:34px;line-height:1;">${mediaHtml(it, 42)}</div><div style="font-size:10px;font-weight:800;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">${it.name}</div><div style="font-size:10px;color:#facc15;">${it.value} ⭐</div></div>`;
+  }).join("");
+  attachImgFallbacks(grid);
+  el("craftCount").textContent = `${craftUids.length} / 9 (мин. 3)`;
+  el("craftDepositVal").textContent = `${totalValue} ⭐`;
+  el("runCraftBtn").disabled = spinning || craftUids.length < 3;
+}
+
+window.focusCraftInv = () => { currentSub = "inv"; renderSubtab(); el("subContent")?.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+window.removeCraftUid = (uid) => { if (!spinning) { craftUids = craftUids.filter((x) => x !== uid); renderAll(); } };
+el("clearCraftBtn").onclick = () => { if (!spinning) { craftUids = []; renderAll(); } };
+
+el("runCraftBtn").onclick = async () => {
+  if (spinning || craftUids.length < 3) return;
+  spinning = true;
+  el("runCraftBtn").disabled = true;
+  try {
+    const r = await fetch("/api/craft", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: user.id, item_uids: craftUids }),
+    });
+    const d = await r.json();
+    if (!r.ok) return showToast("⚠️", "Крафт", d.error || "Ошибка");
+    craftUids = [];
+    state = d.state;
+    renderAll();
+    const won = d.won;
+    const isTop = Boolean(d.is_top_drop || won.value >= Number(d.total_value || 0));
+    const rangeTxt = d.min_floor ? ` • от ${d.min_floor} ⭐` : "";
+    showToast(won, isTop ? "ТОП КРАФТ" : "КРАФТ ГОТОВ", `Депозит: ${d.total_value} ⭐ → ${won.name} (${won.value} ⭐)${rangeTxt}`, { isNftTopDrop: isTop });
+  } finally {
+    spinning = false;
+    renderCraftSlots((state?.inventory || []).filter((i) => i.status === "stored"));
+  }
+};
+
 function renderAll() {
   if (!state) return;
   const u = state.user;
-
   el("balVal").textContent = u.stars;
   el("caseBal").textContent = u.stars;
   el("ugStars").textContent = u.stars;
@@ -119,190 +174,60 @@ function renderAll() {
   el("ugRefInp").value = u.referral_link || "";
   el("ugDepVal").textContent = u.deposited_stars ?? 0;
   el("ugMinDepVal").textContent = u.min_deposit ?? 30;
-
-  const navAdmin = el("navAdminBtn");
-  const bottomNav = el("bottomNav");
-  if (u.is_admin) {
-    navAdmin.style.display = "block";
-    bottomNav.classList.add("has-admin");
-  } else {
-    navAdmin.style.display = "none";
-    bottomNav.classList.remove("has-admin");
-  }
-
   const avatar = el("ugAvatar");
   if (user?.photo_url) avatar.innerHTML = `<img src="${user.photo_url}" alt="avatar" style="width:100%;height:100%;object-fit:cover;" />`;
   else avatar.textContent = (u.first_name || "T")[0].toUpperCase();
-
   el("actPct").textContent = `${u.activity_progress}%`;
   el("actFill").style.width = `${u.activity_progress}%`;
   el("claimActBtn").textContent = u.activity_claimed ? "Получено ✓" : "Забрать +10 ⭐";
-
   const stored = (state.inventory || []).filter((i) => i.status === "stored");
   el("subInvBtn").textContent = `Инвентарь (${stored.length})`;
   el("profInvTitle").textContent = `📦 Инвентарь (${state.inventory.length})`;
   el("profInvHint").textContent = invExpanded ? "Скрыть ⌃" : (state.inventory.length ? "Открыть ⌄" : "Пусто ⌄");
-
-  const selItem = stored.find((i) => i.uid === selectedInvUid) || null;
-  el("leftSlotLabel").textContent = selItem ? `${selItem.name} (${selItem.value} ⭐)` : "Инвентарь пуст";
-
-  const target = (state.shop_items || []).find((t) => t.id === selectedTargetId) || state.shop_items?.[0];
-  if (target) {
-    selectedTargetId = target.id;
-    el("rightSlotArt").innerHTML = mediaHtml(target, 42);
-    attachImgFallbacks(el("rightSlotArt"));
-    el("rightSlotName").textContent = target.name;
-    el("rightSlotVal").textContent = `${target.value} ⭐`;
-  }
-
-  const baseVal = selItem ? selItem.value : 0;
-  const pct = baseVal > 0 && target ? Math.max(5, Math.min(85, (baseVal / target.value) * 78)) : 0;
-  el("ringBg").style.setProperty("--pct", `${pct}%`);
-  el("ringPct").textContent = `${pct.toFixed(2)}%`;
-  el("ringSub").textContent = selItem ? `Ставка ${baseVal} ⭐` : "Нет предмета";
-
+  renderCraftSlots(stored);
   renderSubtab();
   renderCases();
   renderProfileInventory();
-  renderAdmin();
 }
-
-function renderAdmin() {
-  if (!state?.user?.is_admin) return;
-  el("admTechBtn").textContent = state.maintenance ? "ON" : "OFF";
-  el("admPromoList").innerHTML = (state.admin_promos || [])
-    .map((p) => `<div class="promo-chip"><b>${p.code}</b><span>+${p.reward} ⭐ • ${p.uses}/${p.max_uses}</span></div>`)
-    .join("");
-}
-
-el("admGiveBtn").onclick = async () => {
-  const targetId = Number(el("admTargetInp").value || user.id);
-  const amount = Number(el("admAmountInp").value || 0);
-  const r = await fetch("/api/admin/give", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ admin_id: user.id, target_id: targetId, amount }),
-  });
-  const d = await r.json();
-  if (!r.ok) return showToast("⚠️", "Админ", d.error || "Ошибка");
-  state = d.state;
-  renderAll();
-  showToast("⭐", "Выдано", `+${amount} ⭐`);
-};
-
-el("admPromoBtn").onclick = async () => {
-  const code = el("admPromoCodeInp").value.trim().toUpperCase();
-  const reward = Number(el("admPromoRewardInp").value || 0);
-  const maxUses = Number(el("admPromoMaxInp").value || 100);
-  const r = await fetch("/api/admin/promo", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ admin_id: user.id, code, reward, max_uses: maxUses }),
-  });
-  const d = await r.json();
-  if (!r.ok) return showToast("⚠️", "Промокод", d.error || "Ошибка");
-  el("admPromoCodeInp").value = "";
-  state = d.state;
-  renderAll();
-  showToast("🏷", "Создано", `Промокод ${d.code} (+${d.reward} ⭐)`);
-};
-
-el("admTechBtn").onclick = async () => {
-  const nextVal = !state?.maintenance;
-  const r = await fetch("/api/admin/tech", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ admin_id: user.id, enabled: nextVal }),
-  });
-  const d = await r.json();
-  if (!r.ok) return showToast("⚠️", "Техработы", d.error || "Ошибка");
-  state = d.state;
-  renderAll();
-  showToast("🛠", "Техработы", nextVal ? "Включено" : "Выключено");
-};
 
 function renderSubtab() {
   document.querySelectorAll(".subtab").forEach((b) => b.classList.toggle("active", b.dataset.sub === currentSub));
   const stored = (state.inventory || []).filter((i) => i.status === "stored");
   const shop = state.shop_items || [];
   const subContent = el("subContent");
-
   if (currentSub === "inv") {
     if (!stored.length) {
       subContent.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:13px;padding:10px;">Инвентарь пуст — откройте кейс или купите подарок в магазине</div>`;
       return;
     }
-    subContent.innerHTML = `<div class="grid-3">` + stored.map((it) => `
-      <div class="art-card ${it.uid === selectedInvUid ? "selected" : ""}" onclick="pickInv('${it.uid}')">
-        <div class="art-img">${mediaHtml(it, 52)}</div>
-        <div style="font-size:11px;font-weight:800;">${it.name}</div>
-        <div style="font-size:11px;color:#facc15;">${it.value} ⭐</div>
-      </div>`).join("") + `</div>`;
-  } else if (currentSub === "target") {
-    subContent.innerHTML = `<div class="grid-3">` + shop.map((t) => `
-      <div class="art-card ${t.id === selectedTargetId ? "selected" : ""}" onclick="pickTarget('${t.id}')">
-        <div class="art-img">${mediaHtml(t, 52)}</div>
-        <div style="font-size:11px;font-weight:800;">${t.name}</div>
-        <div style="font-size:11px;color:#facc15;">${t.value} ⭐</div>
-      </div>`).join("") + `</div>`;
+    subContent.innerHTML = `<div class="grid-3">` + stored.map((it) => {
+      const inCraft = craftUids.includes(it.uid);
+      return `<div class="art-card ${inCraft ? "selected" : ""}" onclick="toggleCraftUid('${it.uid}')"><div class="art-img">${mediaHtml(it, 52)}</div><div style="font-size:11px;font-weight:800;">${it.name}</div><div style="font-size:11px;color:#facc15;">${it.value} ⭐</div></div>`;
+    }).join("") + `</div>`;
   } else {
-    subContent.innerHTML = `<div class="grid-3">` + shop.map((t) => `
-      <div class="art-card" onclick="buyShop('${t.id}')">
-        <div class="art-img">${mediaHtml(t, 52)}</div>
-        <div style="font-size:11px;font-weight:800;">${t.name}</div>
-        <div style="font-size:11px;color:#4ade80;">Купить ${t.value} ⭐</div>
-      </div>`).join("") + `</div>`;
+    subContent.innerHTML = `<div class="grid-3">` + shop.map((t) => `<div class="art-card" onclick="buyShop('${t.id}')"><div class="art-img">${mediaHtml(t, 52)}</div><div style="font-size:11px;font-weight:800;">${t.name}</div><div style="font-size:11px;color:#4ade80;">Купить ${t.value} ⭐</div></div>`).join("") + `</div>`;
   }
   attachImgFallbacks(subContent);
 }
 
-window.pickInv = (uid) => { selectedInvUid = selectedInvUid === uid ? "" : uid; renderAll(); };
-window.pickTarget = (id) => { selectedTargetId = id; renderAll(); };
+window.toggleCraftUid = (uid) => {
+  if (spinning) return;
+  if (craftUids.includes(uid)) craftUids = craftUids.filter((x) => x !== uid);
+  else {
+    if (craftUids.length >= 9) return showToast("⚠️", "Крафт", "Максимум 9 слотов");
+    craftUids.push(uid);
+  }
+  renderAll();
+};
+
 window.buyShop = async (id) => {
   const r = await fetch("/api/buy_item", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: user.id, item_id: id }) });
   const d = await r.json();
   if (!r.ok) return showToast("⚠️", "Магазин", d.error || "Ошибка");
-  state = d.state; renderAll(); showToast("🎁", "Куплено", `${d.item.name} добавлен в инвентарь`);
+  state = d.state; renderAll(); showToast(d.item, "Куплено", `${d.item.name} добавлен в инвентарь`, { isNftTopDrop: true });
 };
 
 document.querySelectorAll(".subtab").forEach((b) => (b.onclick = () => { currentSub = b.dataset.sub; renderSubtab(); }));
-
-document.querySelectorAll(".preset-btn").forEach((b) => {
-  b.onclick = () => {
-    document.querySelectorAll(".preset-btn").forEach((x) => x.classList.remove("active"));
-    b.classList.add("active");
-    const shop = state?.shop_items || [];
-    const stored = (state?.inventory || []).filter((i) => i.status === "stored");
-    const base = stored.find((i) => i.uid === selectedInvUid)?.value || 100;
-    if (b.dataset.mult && shop.length) {
-      const goal = base * Number(b.dataset.mult);
-      const closest = shop.reduce((a, c) => (Math.abs(c.value - goal) < Math.abs(a.value - goal) ? c : a), shop[0]);
-      if (closest) selectedTargetId = closest.id;
-    }
-    renderAll();
-  };
-});
-
-el("testSpinBtn").onclick = () => {
-  if (spinning) return;
-  spinning = true;
-  const ringBg = el("ringBg");
-  ringBg.style.transition = "transform 1.1s cubic-bezier(0.2, 0.85, 0.25, 1)";
-  ringBg.style.transform = "rotate(720deg)";
-  setTimeout(() => { ringBg.style.transition = "none"; ringBg.style.transform = "rotate(0deg)"; spinning = false; }, 1150);
-};
-
-el("runUpgradeBtn").onclick = async () => {
-  const r = await fetch("/api/upgrade", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user_id: user.id, target_id: selectedTargetId, item_uid: selectedInvUid, extra_stars: 0 }),
-  });
-  const d = await r.json();
-  if (!r.ok) return showToast("⚠️", "Апгрейд", d.error || "Ошибка");
-  selectedInvUid = ""; state = d.state; renderAll();
-  if (d.won && d.item) showToast("🎉", "Успех!", `Вы получили ${d.item.name} (${d.chance}%)`);
-  else showToast("💔", "Неудача", `Шанс был ${d.chance}%`);
-};
 
 el("claimActBtn").onclick = async () => {
   const r = await fetch("/api/claim_activity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: user.id }) });
@@ -316,12 +241,7 @@ function renderCases() {
   const cases = state?.cases || [];
   grid.innerHTML = cases.map((c) => {
     const src = CASE_ASSETS[c.id] || c.image || "";
-    return `
-      <div class="art-card" onclick="openCase('${c.id}')">
-        <div class="case-art-img"><img src="${src}" alt="${c.title || "Case"}" loading="lazy" /></div>
-        <div style="font-size:12px;font-weight:800;">${c.title}</div>
-        <div style="font-size:11px;color:#93c5fd;margin-top:3px;">${c.badge}</div>
-      </div>`;
+    return `<div class="art-card" onclick="openCase('${c.id}')"><div class="case-art-img"><img src="${src}" alt="${c.title || "Case"}" loading="lazy" /></div><div style="font-size:12px;font-weight:800;">${c.title}</div><div style="font-size:11px;color:#93c5fd;margin-top:3px;">${c.badge}</div></div>`;
   }).join("");
   grid.querySelectorAll("img").forEach((img) => {
     img.addEventListener("error", () => { if (img.parentElement) img.parentElement.innerHTML = `<span style="font-size:42px;">🎁</span>`; }, { once: true });
@@ -338,14 +258,8 @@ window.openCase = (id) => {
   const pool = activeCase.drops || [];
   rTrack.innerHTML = Array.from({ length: 42 }, (_, i) => `<div class="r-card">${mediaHtml(pool[i % pool.length], 76)}</div>`).join("");
   attachImgFallbacks(rTrack);
-
   const dropsGrid = el("caseDropsGrid");
-  dropsGrid.innerHTML = [...pool].sort((a, b) => b.value - a.value).map((d) => `
-    <div class="art-card">
-      <div class="art-img">${mediaHtml(d, 52)}</div>
-      <div style="font-size:10px;font-weight:800;">${d.name}</div>
-      <div style="font-size:11px;color:#facc15;">${d.value} ⭐</div>
-    </div>`).join("");
+  dropsGrid.innerHTML = [...pool].sort((a, b) => b.value - a.value).map((d) => `<div class="art-card"><div class="art-img">${mediaHtml(d, 52)}</div><div style="font-size:10px;font-weight:800;">${d.name}</div><div style="font-size:11px;color:#facc15;">${d.value} ⭐</div></div>`).join("");
   attachImgFallbacks(dropsGrid);
   el("caseModal").classList.add("open");
 };
@@ -361,7 +275,8 @@ el("openCaseBtn").onclick = async () => {
     if (!r.ok) return showToast("⚠️", "Кейс", d.error || "Ошибка");
     const pool = activeCase.drops || [];
     const winIdx = 32;
-    const list = Array.from({ length: 42 }, (_, i) => (i === winIdx ? d.won : pool[Math.floor(Math.random() * pool.length)]));
+    const won = d.won || { emoji: "💨", name: "НИЧЕГО", value: 0, kind: "none" };
+    const list = Array.from({ length: 42 }, (_, i) => (i === winIdx ? won : pool[Math.floor(Math.random() * pool.length)]));
     const rTrack = el("rTrack");
     rTrack.style.transition = "none"; rTrack.style.transform = "translateX(0px)";
     rTrack.innerHTML = list.map((it) => `<div class="r-card">${mediaHtml(it, 76)}</div>`).join("");
@@ -374,7 +289,9 @@ el("openCaseBtn").onclick = async () => {
     await new Promise((res) => setTimeout(res, 3750));
     state = d.state; renderAll();
     const extra = d.easter_egg ? `\n${d.easter_egg}` : "";
-    showToast(safeEmoji(d.won), d.won.name, (d.won.kind === "stars" ? `+${d.won.value} ⭐` : `Ценность: ${d.won.value} ⭐`) + extra);
+    const isNft = won.kind === "nft";
+    const desc = d.no_drop ? "В этом кейсе дроп отключён" : (won.kind === "stars" ? `+${won.value} ⭐` : `Ценность: ${won.value} ⭐`);
+    showToast(isNft ? won : safeEmoji(won), won.name, desc + extra, { isNftTopDrop: isNft });
   } finally { spinning = false; el("openCaseBtn").disabled = false; }
 };
 
@@ -401,10 +318,7 @@ el("ugCheckRefsBtn").onclick = async () => {
   state = d.state; renderAll(); showToast("🎁", "Награды за друзей", d.message || `Рефералов: ${state.user.referrals}`);
 };
 
-document.querySelectorAll(".ug-quick-btn:not(.dep-preset)").forEach((b) => {
-  b.onclick = () => payStars(b.dataset.amt);
-});
-
+document.querySelectorAll(".ug-quick-btn:not(.dep-preset)").forEach((b) => { b.onclick = () => payStars(b.dataset.amt); });
 el("profInvToggle").onclick = () => { invExpanded = !invExpanded; renderProfileInventory(); };
 
 function renderProfileInventory() {
@@ -418,10 +332,7 @@ function renderProfileInventory() {
       <div style="font-size:10px;font-weight:800;">${it.name}</div>
       <div style="font-size:10px;color:#facc15;">${it.value} ⭐</div>
       ${it.status === "stored"
-        ? `<div style="display:flex;gap:4px;margin-top:6px;">
-            <button class="preset-btn" style="flex:1;" onclick="sellInv('${it.uid}')">Продать</button>
-            <button class="preset-btn" style="flex:1;" onclick="wdInv('${it.uid}')">Вывод</button>
-           </div>`
+        ? `<div style="display:flex;gap:4px;margin-top:6px;"><button class="preset-btn" style="flex:1;" onclick="sellInv('${it.uid}')">Продать</button><button class="preset-btn" style="flex:1;" onclick="wdInv('${it.uid}')">Вывод</button></div>`
         : `<div style="font-size:10px;color:#fbbf24;margin-top:6px;">Вывод (~${Math.ceil((it.remaining_seconds || 0) / 3600)}ч)</div>`}
     </div>`).join("") + `</div>`;
   attachImgFallbacks(listEl);
