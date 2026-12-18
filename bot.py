@@ -54,7 +54,7 @@ GIFT_CATALOG = {
     "flowers": {"id": "flowers", "name": "Flowers", "value": 50, "rarity": "Rare", "emoji": "💐", "image": "/assets/Flowers.webp"},
     "rocket": {"id": "rocket", "name": "Rocket", "value": 50, "rarity": "Rare", "emoji": "🚀", "image": "/assets/Rocket.webp"},
     "trophy": {"id": "trophy", "name": "Trophy", "value": 100, "rarity": "Epic", "emoji": "🏆", "image": "/assets/Trophy.webp"},
-    "diamond": {"id": "diamond", "name": "Diamond", "value": 100, "rarity": "Epic", "emoji": "/assets/Diamond.webp"},
+    "diamond": {"id": "diamond", "name": "Diamond", "value": 100, "rarity": "Epic", "emoji": "💎", "image": "/assets/Diamond.webp"},
 }
 
 NFT_CATALOG = {
@@ -182,7 +182,13 @@ class PgConn:
 def db_conn() -> PgConn:
     if not DATABASE_URL:
         raise RuntimeError("DATABASE_URL is missing! Set Supabase Postgres URL in Render Environment.")
-    conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
+    conn = psycopg.connect(
+        DATABASE_URL,
+        row_factory=dict_row,
+        autocommit=False,
+        connect_timeout=15,
+        prepare_threshold=None,
+    )
     return PgConn(conn)
 
 
@@ -219,10 +225,12 @@ def init_db() -> None:
                 image TEXT DEFAULT '',
                 status TEXT DEFAULT 'stored',
                 withdraw_started_at BIGINT DEFAULT NULL,
-                withdraw_until BIGINT DEFAULT NULL
+                withdraw_until BIGINT DEFAULT NULL,
+                created_at BIGINT DEFAULT 0
             )
             """
         )
+        conn.execute("ALTER TABLE inventory ADD COLUMN IF NOT EXISTS created_at BIGINT DEFAULT 0")
         conn.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         conn.execute(
             """
@@ -324,7 +332,10 @@ def ensure_user(user_id: int, username: str = "", first_name: str = "", referrer
                 "status": r["status"],
                 "withdraw_until": r["withdraw_until"],
             }
-            for r in conn.execute("SELECT * FROM inventory WHERE user_id = ? ORDER BY ctid DESC", (user_id,)).fetchall()
+            for r in conn.execute(
+                "SELECT * FROM inventory WHERE user_id = ? ORDER BY created_at DESC, item_uid DESC",
+                (user_id,),
+            ).fetchall()
         ]
     return {
         "user_id": row["user_id"],
@@ -479,8 +490,4 @@ async def register_handlers(dp: Dispatcher) -> None:
             referrer_id=ref_id,
         )
         rows = [[InlineKeyboardButton(text="⚡ Открыть UPGRADERGIFT", web_app=WebAppInfo(url=WEBAPP_URL))]]
-        if is_admin(message.from_user.id, message.from_user.username):
-            rows.append([InlineKeyboardButton(text="🛠 Админ-панель", callback_data="adm:home")])
-        await message.answer(
-            f"✨ <b>UPGRADERGIFT LOUNGE</b>\n⭐ Баланс: <b>{u['stars']}</b> • Рефералов: <b>{u['referrals']}</b>\n"
-            f"Найти баг? Напиши <code>/report</cod
+        if is_admin(message.from_user.id, mes
