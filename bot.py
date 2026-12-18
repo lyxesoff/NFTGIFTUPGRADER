@@ -490,4 +490,521 @@ async def register_handlers(dp: Dispatcher) -> None:
             referrer_id=ref_id,
         )
         rows = [[InlineKeyboardButton(text="⚡ Открыть UPGRADERGIFT", web_app=WebAppInfo(url=WEBAPP_URL))]]
-        if is_admin(message.from_user.id, mes
+        if is_admin(message.from_user.id, message.from_user.username):
+            rows.append([InlineKeyboardButton(text="🛠 Админ-панель", callback_data="adm:home")])
+        await message.answer(
+            f"✨ <b>UPGRADERGIFT LOUNGE</b>\n⭐ Баланс: <b>{u['stars']}</b> • Рефералов: <b>{u['referrals']}</b>\n"
+            f"Найти баг? Напиши <code>/report</code>.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+            parse_mode="HTML",
+        )
+
+    @dp.message(Command("report"))
+    async def cmd_report(message: Message):
+        PENDING_REPORTS[message.from_user.id] = int(time.time())
+        await message.answer(
+            "📝 <b>Опишите проблему</b> одним сообщением.\nЧтобы отменить — отправьте <code>/cancel</code>.",
+            parse_mode="HTML",
+        )
+
+    @dp.message(Command("cancel"))
+    async def cmd_cancel(message: Message):
+        PENDING_REPORTS.pop(message.from_user.id, None)
+        await message.answer("❌ Действие отменено.")
+
+    @dp.message(Command("give"))
+    async def cmd_give(message: Message):
+        if not is_admin(message.from_user.id, message.from_user.username):
+            return
+        parts = (message.text or "").split()
+        if len(parts) == 2 and parts[1].isdigit():
+            bal = give_stars(message.from_user.id, int(parts[1]))
+            await message.answer(f"✅ Баланс: <b>{bal} ⭐</b>", parse_mode="HTML")
+        elif len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
+            bal = give_stars(int(parts[1]), int(parts[2]))
+            await message.answer(f"✅ Юзеру {parts[1]} выдано +{parts[2]} ⭐. Баланс: <b>{bal} ⭐</b>", parse_mode="HTML")
+
+    @dp.message(Command("promo"))
+    async def cmd_promo(message: Message):
+        if not is_admin(message.from_user.id, message.from_user.username):
+            return
+        parts = (message.text or "").split()
+        if len(parts) < 3 or not parts[2].isdigit():
+            await message.answer("Формат: <code>/promo CODE 250 100</code>", parse_mode="HTML")
+            return
+        code = parts[1].strip().upper()
+        reward = int(parts[2])
+        max_uses = int(parts[3]) if len(parts) >= 4 and parts[3].isdigit() else 100
+        with db_conn() as conn:
+            conn.execute(
+                "INSERT INTO promos (code, reward, max_uses, used_by, created_at) VALUES (?, ?, ?, '[]', ?) "
+                "ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, max_uses = EXCLUDED.max_uses",
+                (code, reward, max_uses, int(time.time())),
+            )
+            conn.commit()
+        await message.answer(f"✅ Промокод <b>{code}</b>: +{reward} ⭐ (лимит {max_uses})", parse_mode="HTML")
+
+    @dp.message(Command("tech"))
+    async def cmd_tech(message: Message):
+        if not is_admin(message.from_user.id, message.from_user.username):
+            return
+        parts = (message.text or "").split()
+        if len(parts) == 2 and parts[1].lower() in ("on", "off"):
+            enabled = parts[1].lower() == "on"
+            set_maint(enabled)
+            await message.answer(f"✅ Техработы: <b>{'ON' if enabled else 'OFF'}</b>", parse_mode="HTML")
+
+    @dp.callback_query(F.data == "adm:home")
+    async def cb_admin(call: CallbackQuery):
+        if not is_admin(call.from_user.id, call.from_user.username):
+            await call.answer("Нет прав", show_alert=True)
+            return
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="⭐ +500 себе", callback_data="adm:give500"), InlineKeyboardButton(text="⭐ +2000 себе", callback_data="adm:give2000")],
+                [InlineKeyboardButton(text=f"🛠 Техработы: {'ON' if is_maint_on() else 'OFF'}", callback_data="adm:tech")],
+            ]
+        )
+        await call.message.answer(
+            "👑 Админ @huylop\nКоманды: <code>/give 500</code>, <code>/promo VIP500 500 50</code>, <code>/tech on|off</code>, <code>/report</code>",
+            reply_markup=kb,
+            parse_mode="HTML",
+        )
+        await call.answer()
+
+    @dp.callback_query(F.data.startswith("adm:give"))
+    async def cb_admin_give(call: CallbackQuery):
+        if not is_admin(call.from_user.id, call.from_user.username):
+            return
+        amt = 2000 if call.data.endswith("2000") else 500
+        bal = give_stars(call.from_user.id, amt)
+        await call.answer(f"+{amt} ⭐! Баланс: {bal}", show_alert=True)
+
+    @dp.callback_query(F.data == "adm:tech")
+    async def cb_admin_tech(call: CallbackQuery):
+        if not is_admin(call.from_user.id, call.from_user.username):
+            return
+        new_val = not is_maint_on()
+        set_maint(new_val)
+        await call.answer(f"Техработы: {'ON' if new_val else 'OFF'}", show_alert=True)
+
+    @dp.pre_checkout_query()
+    async def on_pre_checkout(q: PreCheckoutQuery):
+        await q.answer(ok=True)
+
+    @dp.message(F.successful_payment)
+    async def on_paid(message: Message):
+        amt = int(message.successful_payment.total_amount)
+        bal = give_stars(message.from_user.id, amt, is_deposit=True)
+        await message.answer(f"✅ Зачислено +{amt} ⭐. Баланс: <b>{bal} ⭐</b>", parse_mode="HTML")
+
+    @dp.message(F.text & ~F.text.startswith("/"))
+    async def on_report_text(message: Message):
+        uid = message.from_user.id
+        started = PENDING_REPORTS.get(uid)
+        if not started:
+            return
+        now = int(time.time())
+        PENDING_REPORTS.pop(uid, None)
+        if (now - started) > REPORT_TIMEOUT_SECONDS:
+            await message.answer("⌛ Время ожидания вышло. Отправьте <code>/report</code> заново.", parse_mode="HTML")
+            return
+
+        text = (message.text or "").strip()
+        if not text:
+            await message.answer("⚠️ Пустой текст. Отправьте <code>/report</code> заново.", parse_mode="HTML")
+            return
+
+        uname = message.from_user.username or ""
+        fname = message.from_user.first_name or "Player"
+        with db_conn() as conn:
+            row = conn.execute(
+                "INSERT INTO reports (user_id, username, first_name, text, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
+                (uid, uname, fname, text, now),
+            ).fetchone()
+            report_id = row["id"]
+            conn.commit()
+
+        handle_str = f"@{uname}" if uname else "без username"
+        await notify_admin(
+            message.bot,
+            f"🚨 <b>Новый репорт #{report_id}</b>\n"
+            f"👤 {fname} ({handle_str}, ID: <code>{uid}</code>)\n"
+            f"📝 {text}",
+        )
+        await message.answer(f"✅ Репорт #{report_id} отправлен администратору.")
+
+
+async def handle_index(request: web.Request) -> web.Response:
+    if not WEBAPP_HTML_PATH.exists():
+        return web.Response(text="webapp/index.html not found", status=404)
+    return web.Response(text=WEBAPP_HTML_PATH.read_text(encoding="utf-8"), content_type="text/html")
+
+
+async def handle_script(request: web.Request) -> web.Response:
+    if not WEBAPP_JS_PATH.exists():
+        return web.Response(text="webapp/script.js not found", status=404)
+    return web.Response(text=WEBAPP_JS_PATH.read_text(encoding="utf-8"), content_type="application/javascript")
+
+
+async def handle_asset(request: web.Request) -> web.Response:
+    name = request.match_info.get("name", "")
+    safe_name = Path(name).name
+    path = WEBAPP_ASSETS_DIR / safe_name
+    if not path.exists() or not path.is_file():
+        return web.Response(status=404)
+    ext = path.suffix.lower()
+    ctype = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".gif": "image/gif",
+        ".svg": "image/svg+xml",
+    }.get(ext, "application/octet-stream")
+    return web.Response(body=path.read_bytes(), content_type=ctype)
+
+
+async def handle_health(request: web.Request) -> web.Response:
+    return web.json_response({"ok": True})
+
+
+async def handle_state(request: web.Request) -> web.Response:
+    user_id = int(request.query.get("user_id", "0"))
+    if user_id <= 0:
+        return web.json_response({"error": "user_id required"}, status=400)
+    return web.json_response(build_state(user_id, request.query.get("username", ""), request.query.get("first_name", "Player")))
+
+
+async def handle_check_referrals(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    if user_id <= 0:
+        return web.json_response({"error": "user_id required"}, status=400)
+    u = ensure_user(user_id)
+    refs = int(u["referrals"] or 0)
+    return web.json_response({
+        "referrals": refs,
+        "message": f"Активных рефералов: {refs}. Награды за них уже учтены.",
+        "state": build_state(user_id),
+    })
+
+
+async def handle_create_invoice(request: web.Request) -> web.Response:
+    bot: Bot = request.app["bot"]
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    amount = int(data.get("amount", 0))
+    if user_id <= 0 or amount < MIN_DEPOSIT:
+        return web.json_response({"error": f"Минимум {MIN_DEPOSIT} ⭐"}, status=400)
+    link = await bot.create_invoice_link(
+        title=f"Пополнение {amount} ⭐",
+        description=f"+{amount} ⭐ на баланс UPGRADERGIFT",
+        payload=f"stars_deposit:{amount}",
+        provider_token="",
+        currency="XTR",
+        prices=[LabeledPrice(label=f"{amount} Stars", amount=amount)],
+    )
+    return web.json_response({"invoice_link": link})
+
+
+async def handle_open_case(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    case_id = str(data.get("case_id", ""))
+    case = CASES.get(case_id)
+    if user_id <= 0 or not case:
+        return web.json_response({"error": "Неверный запрос"}, status=400)
+    u = ensure_user(user_id)
+    now = int(time.time())
+
+    if case.get("is_daily"):
+        if u["last_daily_spin"] and (now - u["last_daily_spin"]) < DAILY_SPIN_SECONDS:
+            return web.json_response({"error": "Бесплатный кейс доступен раз в 24 часа"}, status=400)
+        picked = random.choices(case["pool"], weights=[p["weight"] for p in case["pool"]], k=1)[0]
+        stars_win = int(picked["value"])
+        with db_conn() as conn:
+            conn.execute("UPDATE users SET stars = stars + ?, last_daily_spin = ? WHERE user_id = ?", (stars_win, now, user_id))
+            conn.execute(
+                "INSERT INTO case_spins (user_id, case_id, won_kind, won_id, won_name, won_value, created_at) VALUES (?, ?, 'stars', ?, ?, ?, ?)",
+                (user_id, case_id, picked["id"], picked["name"], stars_win, now),
+            )
+            conn.commit()
+        return web.json_response({
+            "won": {"kind": "stars", "id": picked["id"], "name": picked["name"], "value": stars_win, "rarity": picked["rarity"], "emoji": "⭐", "image": ""},
+            "state": build_state(user_id),
+        })
+
+    if u["stars"] < case["price"]:
+        return web.json_response({"error": "Недостаточно звёзд"}, status=400)
+
+    if case.get("no_drop"):
+        with db_conn() as conn:
+            conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (case["price"], user_id))
+            conn.execute(
+                "INSERT INTO case_spins (user_id, case_id, won_kind, won_id, won_name, won_value, created_at) VALUES (?, ?, 'none', 'none', 'НИЧЕГО', 0, ?)",
+                (user_id, case_id, now),
+            )
+            conn.commit()
+        return web.json_response({
+            "won": {"kind": "none", "id": "none", "name": "НИЧЕГО", "value": 0, "rarity": "None", "emoji": "💨", "image": ""},
+            "no_drop": True,
+            "state": build_state(user_id),
+        })
+
+    easter_bonus = 0
+    if case_id == "nft_gold" and random.random() < float(case.get("easter_egg_chance", 0)):
+        easter_bonus = 15
+
+    pool = case["pool"]
+    if case.get("block_nft_drop"):
+        pool = [p for p in pool if p["kind"] != "nft" and p.get("weight", 0) > 0]
+    else:
+        pool = [p for p in pool if p.get("weight", 0) > 0]
+
+    picked = random.choices(pool, weights=[p["weight"] for p in pool], k=1)[0]
+    meta = ITEM_CATALOG[picked["id"]]
+
+    with db_conn() as conn:
+        conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (case["price"], user_id))
+        if easter_bonus:
+            conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (easter_bonus, user_id))
+
+        uid = f"{picked['kind']}_{int(time.time()*1000)}_{random.randint(1000,9999)}"
+        conn.execute(
+            "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, image, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored', ?)",
+            (uid, user_id, meta["id"], meta["name"], meta["value"], meta["rarity"], meta["emoji"], meta["image"], now),
+        )
+        conn.execute(
+            "INSERT INTO case_spins (user_id, case_id, won_kind, won_id, won_name, won_value, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (user_id, case_id, picked["kind"], meta["id"], meta["name"], meta["value"], now),
+        )
+        conn.commit()
+
+    won = {"kind": picked["kind"], "uid": uid, **meta}
+    return web.json_response({
+        "won": won,
+        "easter_egg": f"🥚 Пасхалка! +{easter_bonus} ⭐ бонусом" if easter_bonus else "",
+        "state": build_state(user_id),
+    })
+
+
+async def handle_claim_activity(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    u = ensure_user(user_id)
+    if u["activity_claimed"]:
+        return web.json_response({"error": "Бонус уже получен"}, status=400)
+    if u["activity_progress"] < 100:
+        return web.json_response({"error": "Нужно 100% активности"}, status=400)
+    with db_conn() as conn:
+        conn.execute("UPDATE users SET stars = stars + 10, activity_claimed = 1 WHERE user_id = ?", (user_id,))
+        conn.commit()
+    return web.json_response({"reward": 10, "state": build_state(user_id)})
+
+
+async def handle_buy_item(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    item_id = str(data.get("item_id", ""))
+    meta = NFT_CATALOG.get(item_id)
+    if not meta:
+        return web.json_response({"error": "Подарок не найден"}, status=404)
+    u = ensure_user(user_id)
+    if u["stars"] < meta["value"]:
+        return web.json_response({"error": "Недостаточно звёзд"}, status=400)
+    now = int(time.time())
+    uid = f"nft_{int(time.time()*1000)}_{random.randint(1000,9999)}"
+    with db_conn() as conn:
+        conn.execute("UPDATE users SET stars = stars - ? WHERE user_id = ?", (meta["value"], user_id))
+        conn.execute(
+            "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, image, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored', ?)",
+            (uid, user_id, meta["id"], meta["name"], meta["value"], meta["rarity"], meta["emoji"], meta["image"], now),
+        )
+        conn.commit()
+    return web.json_response({"item": {"uid": uid, **meta}, "state": build_state(user_id)})
+
+
+async def handle_craft(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    raw_uids = data.get("item_uids") or []
+    if user_id <= 0 or not isinstance(raw_uids, list):
+        return web.json_response({"error": "Неверный запрос"}, status=400)
+
+    uids = [str(u) for u in raw_uids if u]
+    if len(uids) < 3:
+        return web.json_response({"error": "Нужно минимум 3 предмета в слотах"}, status=400)
+    if len(uids) > 9:
+        return web.json_response({"error": "Максимум 9 слотов для крафта"}, status=400)
+
+    u = ensure_user(user_id)
+    inv_map = {it["uid"]: it for it in u["inventory"] if it["status"] == "stored"}
+    if len(set(uids)) != len(uids) or any(uid not in inv_map for uid in uids):
+        return web.json_response({"error": "Один или несколько предметов недоступны"}, status=400)
+
+    total_value = sum(int(inv_map[uid]["value"]) for uid in uids)
+    all_items = list(ITEM_CATALOG.values())
+    min_floor, max_cap = _craft_bounds(total_value, [int(x["value"]) for x in all_items])
+
+    lower_pool = [x for x in all_items if min_floor <= int(x["value"]) < total_value]
+    if not lower_pool:
+        lower_pool = [x for x in all_items if int(x["value"]) < total_value] or all_items
+
+    mid_pool = [x for x in all_items if total_value <= int(x["value"]) <= max_cap]
+    high_pool = [x for x in NFT_CATALOG.values() if int(x["value"]) > total_value] or list(NFT_CATALOG.values())
+
+    roll = random.random()
+    if roll < 0.78:
+        weights = [1.0 / max(1, total_value - int(x["value"]) + 15) for x in lower_pool]
+        picked = random.choices(lower_pool, weights=weights, k=1)[0]
+    elif roll < 0.92 and mid_pool:
+        weights = [1.0 / max(1, int(x["value"]) - total_value + 25) for x in mid_pool]
+        picked = random.choices(mid_pool, weights=weights, k=1)[0]
+    else:
+        weights = [1.0 / max(1, int(x["value"])) for x in high_pool]
+        picked = random.choices(high_pool, weights=weights, k=1)[0]
+
+    now = int(time.time())
+    kind = "nft" if picked["id"] in NFT_CATALOG else "gift"
+    new_uid = f"{kind}_{int(time.time()*1000)}_{random.randint(1000,9999)}"
+
+    with db_conn() as conn:
+        placeholders = ",".join("?" for _ in uids)
+        conn.execute(
+            f"DELETE FROM inventory WHERE user_id = ? AND status = 'stored' AND item_uid IN ({placeholders})",
+            [user_id, *uids],
+        )
+        conn.execute(
+            "INSERT INTO inventory (item_uid, user_id, item_id, name, value, rarity, emoji, image, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored', ?)",
+            (new_uid, user_id, picked["id"], picked["name"], picked["value"], picked["rarity"], picked["emoji"], picked["image"], now),
+        )
+        conn.commit()
+
+    won = {"kind": kind, "uid": new_uid, **picked}
+    is_top_drop = kind == "nft" and int(picked["value"]) >= total_value
+    return web.json_response({
+        "won": won,
+        "total_value": total_value,
+        "min_floor": min_floor,
+        "max_cap": max_cap,
+        "is_top_drop": is_top_drop,
+        "state": build_state(user_id),
+    })
+
+
+async def handle_sell_item(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    item_uid = str(data.get("item_uid", ""))
+    u = ensure_user(user_id)
+    item = next((it for it in u["inventory"] if it["uid"] == item_uid and it["status"] == "stored"), None)
+    if not item:
+        return web.json_response({"error": "Предмет не найден"}, status=400)
+    sell_val = max(1, int(item["value"]))
+    with db_conn() as conn:
+        conn.execute("DELETE FROM inventory WHERE item_uid = ? AND user_id = ?", (item_uid, user_id))
+        conn.execute("UPDATE users SET stars = stars + ? WHERE user_id = ?", (sell_val, user_id))
+        conn.commit()
+    return web.json_response({"sold_stars": sell_val, "state": build_state(user_id)})
+
+
+async def handle_withdraw_item(request: web.Request) -> web.Response:
+    bot: Bot = request.app["bot"]
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    item_uid = str(data.get("item_uid", ""))
+    u = ensure_user(user_id)
+    item = next((it for it in u["inventory"] if it["uid"] == item_uid and it["status"] == "stored"), None)
+    if not item:
+        return web.json_response({"error": "Предмет недоступен для вывода"}, status=400)
+    now = int(time.time())
+    until = now + WITHDRAW_HOLD_SECONDS
+    with db_conn() as conn:
+        conn.execute(
+            "UPDATE inventory SET status = 'withdrawing', withdraw_started_at = ?, withdraw_until = ? WHERE item_uid = ? AND user_id = ?",
+            (now, until, item_uid, user_id),
+        )
+        conn.commit()
+
+    is_nft = item["item_id"] in NFT_CATALOG or str(item_uid).startswith("nft_")
+    if is_nft:
+        uname = f"@{u['username']}" if u["username"] else "без username"
+        await notify_admin(
+            bot,
+            f"📤 <b>Заявка на вывод NFT</b>\n"
+            f"👤 {u['first_name']} ({uname}, ID: <code>{user_id}</code>)\n"
+            f"🎁 {item['emoji']} <b>{item['name']}</b> ({item['value']} ⭐)\n"
+            f"🔑 UID: <code>{item_uid}</code>\n"
+            f"⏳ Холд: 7 дней",
+        )
+
+    return web.json_response({"withdraw_until": until, "state": build_state(user_id)})
+
+
+async def handle_redeem_promo(request: web.Request) -> web.Response:
+    data = await request.json()
+    user_id = int(data.get("user_id", 0))
+    code = str(data.get("code", "")).strip().upper()
+    if user_id <= 0 or not code:
+        return web.json_response({"error": "Введите промокод"}, status=400)
+    u = ensure_user(user_id)
+    with db_conn() as conn:
+        row = conn.execute("SELECT * FROM promos WHERE code = ?", (code,)).fetchone()
+        if not row:
+            return web.json_response({"error": "Промокод не найден"}, status=404)
+        used_by = json.loads(row["used_by"] or "[]")
+        if user_id in used_by or code in u["used_promos"]:
+            return web.json_response({"error": "Промокод уже активирован"}, status=400)
+        if len(used_by) >= int(row["max_uses"]):
+            return web.json_response({"error": "Лимит активаций исчерпан"}, status=400)
+        used_by.append(user_id)
+        new_used = list(set(u["used_promos"] + [code]))
+        reward = int(row["reward"])
+        conn.execute("UPDATE promos SET used_by = ? WHERE code = ?", (json.dumps(used_by), code))
+        conn.execute(
+            "UPDATE users SET stars = stars + ?, used_promos = ? WHERE user_id = ?",
+            (reward, json.dumps(new_used), user_id),
+        )
+        conn.commit()
+    return web.json_response({"reward": reward, "state": build_state(user_id)})
+
+
+async def main() -> None:
+    if not BOT_TOKEN:
+        raise RuntimeError("BOT_TOKEN missing")
+    init_db()
+    bot = Bot(token=BOT_TOKEN)
+    dp = Dispatcher()
+    await register_handlers(dp)
+
+    app = web.Application()
+    app["bot"] = bot
+    app.router.add_get("/", handle_index)
+    app.router.add_get("/script.js", handle_script)
+    app.router.add_get("/assets/{name}", handle_asset)
+    app.router.add_get("/health", handle_health)
+    app.router.add_get("/api/state", handle_state)
+    app.router.add_post("/api/check_referrals", handle_check_referrals)
+    app.router.add_post("/api/create_invoice", handle_create_invoice)
+    app.router.add_post("/api/open_case", handle_open_case)
+    app.router.add_post("/api/claim_activity", handle_claim_activity)
+    app.router.add_post("/api/buy_item", handle_buy_item)
+    app.router.add_post("/api/craft", handle_craft)
+    app.router.add_post("/api/sell_item", handle_sell_item)
+    app.router.add_post("/api/withdraw_item", handle_withdraw_item)
+    app.router.add_post("/api/redeem_promo", handle_redeem_promo)
+
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, host="0.0.0.0", port=PORT).start()
+    try:
+        await bot.delete_webhook(drop_pending_updates=False)
+        await dp.start_polling(bot)
+    finally:
+        await runner.cleanup()
+        await bot.session.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
