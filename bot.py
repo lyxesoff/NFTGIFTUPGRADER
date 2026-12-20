@@ -4,12 +4,20 @@ import os
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import (
+    Message,
+    CallbackQuery,
+    InlineKeyboardMarkup,
+    InlineKeyboardButton,
+    LabeledPrice,
+    PreCheckoutQuery,
+)
 
 # Настройки (лучше задать BOT_TOKEN в Environment Variables на Render)
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9147798084:AAHilbMu6HVOzhN_VxuUl1lBWpi622WaZnA")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "5125109958"))
 START_COUNT = 238
+ENTRY_PRICE_STARS = 15
 DATA_FILE = "participants.json"
 
 bot = Bot(token=BOT_TOKEN)
@@ -31,7 +39,7 @@ def save_data(data):
 def join_keyboard():
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="🎉 Принять участие", callback_data="join_raffle")]
+            [InlineKeyboardButton(text=f"⭐ Участвовать ({ENTRY_PRICE_STARS} ⭐)", callback_data="pay_raffle")]
         ]
     )
 
@@ -53,23 +61,71 @@ async def cmd_start(message: Message):
 
     current_total = START_COUNT + len(data["users"])
     await message.answer(
-        f"🎁 <b>Розыгрыш запущен!</b>\n\n"
+        f"🎁 <b>Розыгрыш NFT-подарков!</b>\n\n"
+        f"Всего: <b>20 NFT</b>\n"
         f"Сейчас участников: <b>{current_total}</b>\n"
-        f"Жми кнопку ниже, чтобы забрать свой номер 👇",
+        f"Вход: <b>{ENTRY_PRICE_STARS} ⭐</b> (анти-бот защита)\n\n"
+        f"Жми кнопку ниже, чтобы оплатить и забрать свой номер 👇",
         reply_markup=join_keyboard(),
         parse_mode="HTML",
     )
 
 
-@dp.callback_query(F.data == "join_raffle")
-async def on_join(callback: CallbackQuery):
+@dp.callback_query(F.data == "pay_raffle")
+async def on_pay_click(callback: CallbackQuery):
     data = load_data()
-    user = callback.from_user
-    uid = str(user.id)
+    uid = str(callback.from_user.id)
 
     if uid in data["users"]:
         num = data["users"][uid]["num"]
         await callback.answer(f"Ты уже участвуешь! Твой номер: #{num}", show_alert=True)
+        return
+
+    await callback.answer()
+
+    # Отправляем счёт на 15 Telegram Stars (валюта XTR, provider_token="")
+    await bot.send_invoice(
+        chat_id=callback.from_user.id,
+        title="Участие в розыгрыше NFT",
+        description=f"Анти-бот защита — вход {ENTRY_PRICE_STARS} ⭐. После оплаты ты получишь свой номер участника.",
+        payload=f"raffle_entry_{uid}",
+        provider_token="",
+        currency="XTR",
+        prices=[LabeledPrice(label="Вход в розыгрыш", amount=ENTRY_PRICE_STARS)],
+    )
+
+
+@dp.pre_checkout_query()
+async def on_pre_checkout(pre_checkout_query: PreCheckoutQuery):
+    data = load_data()
+    uid = str(pre_checkout_query.from_user.id)
+
+    if uid in data["users"]:
+        await pre_checkout_query.answer(
+            ok=False,
+            error_message="Ты уже участвуешь в розыгрыше!",
+        )
+        return
+
+    await pre_checkout_query.answer(ok=True)
+
+
+@dp.message(F.successful_payment)
+async def on_successful_payment(message: Message):
+    payment = message.successful_payment
+    if not payment.invoice_payload.startswith("raffle_entry_"):
+        return
+
+    data = load_data()
+    user = message.from_user
+    uid = str(user.id)
+
+    if uid in data["users"]:
+        num = data["users"][uid]["num"]
+        await message.answer(
+            f"✅ Ты уже участвуешь в розыгрыше! Твой номер: <b>#{num}</b>",
+            parse_mode="HTML",
+        )
         return
 
     # Первый реальный участник получит номер 239
@@ -80,23 +136,24 @@ async def on_join(callback: CallbackQuery):
         "num": new_num,
         "username": username,
         "name": user.full_name,
+        "stars": payment.total_amount,
     }
     save_data(data)
 
-    await callback.message.edit_text(
-        f"🎉 <b>Поздравляю! Ты {new_num} участник!</b>\n\n"
+    await message.answer(
+        f"🎉 <b>Оплата прошла успешно! Ты {new_num} участник!</b>\n\n"
         f"Твой номер закреплён за тобой.\n"
         f"Удачи в розыгрыше! 🍀",
         parse_mode="HTML",
     )
-    await callback.answer(f"Готово! Ты #{new_num} участник 🎉")
 
-    # Уведомление именно тебе (5125109958)
+    # Уведомление тебе в личку (5125109958)
     try:
         await bot.send_message(
             ADMIN_ID,
-            f"🆕 <b>Новый участник розыгрыша!</b>\n"
+            f"💰 <b>Новый оплаченный участник!</b>\n"
             f"Номер: <b>#{new_num}</b>\n"
+            f"Оплатил: <b>{payment.total_amount} ⭐</b>\n"
             f"Имя: {user.full_name}\n"
             f"Юзер: {username}\n"
             f"ID: <code>{user.id}</code>\n"
