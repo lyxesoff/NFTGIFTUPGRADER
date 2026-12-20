@@ -16,7 +16,7 @@ from aiogram.types import (
 # Настройки (лучше задать BOT_TOKEN в Environment Variables на Render)
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9147798084:AAHilbMu6HVOzhN_VxuUl1lBWpi622WaZnA")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "5125109958"))
-START_COUNT = 238
+START_COUNT = 238  # стартовое число; если 2 уже есть, можно поменять на 240 или сделать /setcount 240
 ENTRY_PRICE_STARS = 15
 DATA_FILE = "participants.json"
 
@@ -27,8 +27,11 @@ dp = Dispatcher()
 def load_data():
     if os.path.exists(DATA_FILE):
         with open(DATA_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {"users": {}}
+            data = json.load(f)
+            if "offset" not in data:
+                data["offset"] = START_COUNT
+            return data
+    return {"users": {}, "offset": START_COUNT}
 
 
 def save_data(data):
@@ -59,7 +62,7 @@ async def cmd_start(message: Message):
         )
         return
 
-    current_total = START_COUNT + len(data["users"])
+    current_total = data["offset"] + len(data["users"])
     await message.answer(
         f"🎁 <b>Розыгрыш NFT-подарков!</b>\n\n"
         f"Всего: <b>20 NFT</b>\n"
@@ -83,7 +86,6 @@ async def on_pay_click(callback: CallbackQuery):
 
     await callback.answer()
 
-    # Отправляем счёт на 15 Telegram Stars (валюта XTR, provider_token="")
     await bot.send_invoice(
         chat_id=callback.from_user.id,
         title="Участие в розыгрыше NFT",
@@ -128,8 +130,7 @@ async def on_successful_payment(message: Message):
         )
         return
 
-    # Первый реальный участник получит номер 239
-    new_num = START_COUNT + len(data["users"]) + 1
+    new_num = data["offset"] + len(data["users"]) + 1
     username = f"@{user.username}" if user.username else "без юзернейма"
 
     data["users"][uid] = {
@@ -147,7 +148,6 @@ async def on_successful_payment(message: Message):
         parse_mode="HTML",
     )
 
-    # Уведомление тебе в личку (5125109958)
     try:
         await bot.send_message(
             ADMIN_ID,
@@ -157,11 +157,29 @@ async def on_successful_payment(message: Message):
             f"Имя: {user.full_name}\n"
             f"Юзер: {username}\n"
             f"ID: <code>{user.id}</code>\n"
-            f"Всего реальных: <b>{len(data['users'])}</b>",
+            f"Реальных в текущей базе: <b>{len(data['users'])}</b>",
             parse_mode="HTML",
         )
     except Exception as e:
         print(f"Не удалось отправить админу: {e}")
+
+
+@dp.message(Command("setcount"))
+async def cmd_setcount(message: Message):
+    if message.from_user.id != ADMIN_ID:
+        return
+    parts = message.text.split()
+    if len(parts) != 2 or not parts[1].isdigit():
+        await message.answer("Используй: <code>/setcount 240</code>", parse_mode="HTML")
+        return
+    data = load_data()
+    data["offset"] = int(parts[1]) - len(data["users"])
+    save_data(data)
+    await message.answer(
+        f"✅ Готово! Текущий счётчик выставлен на <b>{parts[1]}</b>.\n"
+        f"Следующий участник получит номер <b>#{int(parts[1]) + 1}</b>.",
+        parse_mode="HTML",
+    )
 
 
 @dp.message(Command("admin"))
@@ -170,7 +188,7 @@ async def cmd_admin(message: Message):
         return
     data = load_data()
     real_count = len(data["users"])
-    total_count = START_COUNT + real_count
+    total_count = data["offset"] + real_count
 
     last_users = list(data["users"].values())[-10:]
     lines = [f"#{u['num']} — {u['name']} ({u['username']})" for u in last_users]
@@ -178,10 +196,11 @@ async def cmd_admin(message: Message):
 
     await message.answer(
         f"📊 <b>Статистика розыгрыша</b>\n"
-        f"Стартовое число: {START_COUNT}\n"
-        f"Реальных участников: <b>{real_count}</b>\n"
+        f"Базовый оффсет: {data['offset']}\n"
+        f"Реальных (после последнего деплоя): <b>{real_count}</b>\n"
         f"Итоговый номер сейчас: <b>{total_count}</b>\n\n"
-        f"<b>Последние участники:</b>\n{text_list}",
+        f"<b>Последние участники:</b>\n{text_list}\n\n"
+        f"Чтобы поправить счётчик: <code>/setcount 240</code>",
         parse_mode="HTML",
     )
 
