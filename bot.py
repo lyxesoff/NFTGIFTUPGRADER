@@ -1,6 +1,8 @@
 import asyncio
+import logging
 import os
 import aiohttp
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandObject, CommandStart
 from aiogram.types import (
@@ -12,83 +14,104 @@ from aiogram.types import (
     PreCheckoutQuery,
 )
 
-BOT_TOKEN = os.environ["BOT_TOKEN"]
-SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
-SUPABASE_KEY = os.environ["SUPABASE_KEY"]
-ADMIN_TG_ID = int(os.environ.get("ADMIN_ID", "5125109958"))
+logging.basicConfig(level=logging.INFO)
+
+BOT_TOKEN = os.environ["BOT_TOKEN"].strip()
+SUPABASE_URL = os.environ["SUPABASE_URL"].strip().rstrip("/")
+SUPABASE_KEY = os.environ["SUPABASE_KEY"].strip()
+ADMIN_ID = int(os.environ.get("ADMIN_ID", "5125109958").strip())
 SITE_URL = "https://mywolfclan.online"
+PORT = int(os.environ.get("PORT", "10000"))
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
 
-async def add_balance_in_supabase(username: str, tg_id: str, amount: int) -> None:
+async def add_balance(username: str, tg_id: str, amount: int) -> bool:
     headers = {
         "apikey": SUPABASE_KEY,
         "Authorization": f"Bearer {SUPABASE_KEY}",
         "Content-Type": "application/json",
         "Prefer": "return=representation",
     }
-    async with aiohttp.ClientSession() as session:
-        url = f"{SUPABASE_URL}/rest/v1/profiles?or=(tg_id.eq.{tg_id},username.eq.{username})&select=id,balance"
-        async with session.get(url, headers=headers) as resp:
-            if resp.status >= 400:
-                return
-            rows = await resp.json()
-        if not isinstance(rows, list) or not rows:
-            return
-        row = rows[0]
-        new_balance = int(row.get("balance") or 0) + amount
-        patch_url = f"{SUPABASE_URL}/rest/v1/profiles?id=eq.{row['id']}"
-        async with session.patch(patch_url, headers=headers, json={"balance": new_balance}):
-            pass
+    timeout = aiohttp.ClientTimeout(total=10)
+    try:
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            url = (
+                f"{SUPABASE_URL}/rest/v1/profiles"
+                f"?or=(tg_id.eq.{tg_id},username.eq.{username})&select=id,balance"
+            )
+            async with session.get(url, headers=headers) as resp:
+                if resp.status >= 400:
+                    logging.error("Supabase GET %s: %s", resp.status, await resp.text())
+                    return False
+                data = await resp.json()
+
+            if not isinstance(data, list) or not data:
+                return False
+
+            profile = data[0]
+            new_balance = int(profile.get("balance") or 0) + amount
+            patch_url = f"{SUPABASE_URL}/rest/v1/profiles?id=eq.{profile['id']}"
+            async with session.patch(patch_url, headers=headers, json={"balance": new_balance}) as resp:
+                if resp.status >= 400:
+                    logging.error("Supabase PATCH %s: %s", resp.status, await resp.text())
+                    return False
+        return True
+    except Exception as exc:
+        logging.error("Supabase error: %s", exc)
+        return False
 
 
 @dp.message(CommandStart())
 async def cmd_start(message: Message, command: CommandObject):
-    raw = command.args or ""
+    raw = (command.args or "").strip()
     if raw.startswith("topup_"):
-        rest = raw[6:]
-        parts = rest.rsplit("_", 2)
+        parts = raw[6:].rsplit("_", 2)
         if len(parts) == 3:
             site_username, site_tg_id, amount_str = parts
             try:
                 amount = max(10, int(amount_str))
             except ValueError:
-                await message.answer("Некорректная сумма пополнения.")
+                await message.answer("Неверная сумма.")
                 return
+
             kb = InlineKeyboardMarkup(inline_keyboard=[[
                 InlineKeyboardButton(
                     text="Подтвердить",
-                    callback_data=f"confirm_topup:{site_username}:{site_tg_id}:{amount}",
+                    callback_data=f"topup_ok:{site_username}:{site_tg_id}:{amount}",
                 )
             ]])
-            text = (
+            await message.answer(
                 f"Пополнение на сайт {SITE_URL}\n"
                 f"Аккаунт: @{site_username} (ID: {site_tg_id})\n"
-                f"Вы подтверждаете покупку {amount} ★?"
+                f"Вы подтверждаете покупку {amount} ★?",
+                reply_markup=kb,
             )
-            await message.answer(text, reply_markup=kb)
             return
-    await message.answer("Бот готов.")
+
+    await message.answer("Бот онлайн.")
 
 
-@dp.callback_query(F.data.startswith("confirm_topup:"))
-async def confirm_topup(call: CallbackQuery):
+@dp.callback_query(F.data.startswith("topup_ok:"))
+async def on_confirm(call: CallbackQuery):
     _, site_username, site_tg_id, amount_str = call.data.split(":")
     amount = int(amount_str)
 
-    if call.from_user.id == ADMIN_TG_ID:
-        await add_balance_in_supabase(site_username, site_tg_id, amount)
-        await call.message.edit_text(f"Админ-пополнение подтверждено: +{amount} ★ для @{site_username}.")
-        await call.answer("Начислено бесплатно")
+    if call.from_user.id == ADMIN_ID:
+        ok = await add_balance(site_username, site_tg_id, amount)
+        if ok:
+            await call.message.edit_text(f"Админ: начислено +{amount} ★ для @{site_username}.")
+        else:
+            await call.message.edit_text(f"Не нашёл профиль @{site_username} / {site_tg_id} в Supabase.")
+        await call.answer()
         return
 
     await call.bot.send_invoice(
         chat_id=call.from_user.id,
         title=f"Пополнение {amount} ★",
-        description=f"Пополнение на сайт {SITE_URL} для @{site_username}",
-        payload=f"stars:{site_username}:{site_tg_id}:{amount}",
+        description=f"Пополнение на {SITE_URL} для @{site_username}",
+        payload=f"pay:{site_username}:{site_tg_id}:{amount}",
         currency="XTR",
         prices=[LabeledPrice(label=f"{amount} Stars", amount=amount)],
     )
@@ -96,21 +119,46 @@ async def confirm_topup(call: CallbackQuery):
 
 
 @dp.pre_checkout_query()
-async def pre_checkout(pre_checkout_query: PreCheckoutQuery):
+async def on_pre_checkout(pre_checkout_query: PreCheckoutQuery):
     await pre_checkout_query.answer(ok=True)
 
 
 @dp.message(F.successful_payment)
-async def on_paid_stars(message: Message):
+async def on_paid(message: Message):
     payload = message.successful_payment.invoice_payload
-    if payload.startswith("stars:"):
+    if payload.startswith("pay:"):
         _, site_username, site_tg_id, amount_str = payload.split(":")
-        await add_balance_in_supabase(site_username, site_tg_id, int(amount_str))
-        await message.answer(f"Оплата прошла! Начислено +{amount_str} ★ для @{site_username}.")
+        amount = int(amount_str)
+        ok = await add_balance(site_username, site_tg_id, amount)
+        if ok:
+            await message.answer(f"Оплата прошла! Начислено +{amount} ★ для @{site_username}.")
+        else:
+            await message.answer("Оплата прошла, но профиль не найден в базе. Напиши админу.")
+
+
+async def start_health_server():
+    app = web.Application()
+    app.router.add_get("/", lambda request: web.Response(text="OK"))
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", PORT)
+    await site.start()
+    logging.info("HTTP server listening on 0.0.0.0:%s", PORT)
+
+
+async def polling_loop():
+    while True:
+        try:
+            await bot.delete_webhook(drop_pending_updates=True)
+            await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+        except Exception as exc:
+            logging.error("Polling error: %s", exc)
+            await asyncio.sleep(5)
 
 
 async def main():
-    await dp.start_polling(bot)
+    await start_health_server()
+    await polling_loop()
 
 
 if __name__ == "__main__":
