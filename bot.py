@@ -48,7 +48,16 @@ async def add_balance(username: str, tg_id: str, amount: int) -> bool:
                 data = await resp.json()
 
             if not isinstance(data, list) or not data:
-                return False
+                insert_url = f"{SUPABASE_URL}/rest/v1/profiles"
+                async with session.post(
+                    insert_url,
+                    headers=headers,
+                    json={"username": username, "tg_id": tg_id, "balance": amount},
+                ) as resp:
+                    if resp.status >= 400:
+                        logging.error("Supabase POST %s: %s", resp.status, await resp.text())
+                        return False
+                return True
 
             profile = data[0]
             new_balance = int(profile.get("balance") or 0) + amount
@@ -108,7 +117,7 @@ async def on_confirm(call: CallbackQuery):
         if ok:
             await call.message.edit_text(f"Админ: начислено +{amount} ★ для @{site_username}.")
         else:
-            await call.message.edit_text(f"Не нашёл профиль @{site_username} / {site_tg_id} в Supabase.")
+            await call.message.edit_text(f"Ошибка записи профиля @{site_username} / {site_tg_id} в Supabase.")
         await call.answer()
         return
 
@@ -138,7 +147,7 @@ async def on_paid(message: Message):
         if ok:
             await message.answer(f"Оплата прошла! Начислено +{amount} ★ для @{site_username}.")
         else:
-            await message.answer("Оплата прошла, но профиль не найден в базе. Напиши админу.")
+            await message.answer("Оплата прошла, но ошибка записи в базу. Напиши админу.")
 
 
 def cors_headers() -> dict:
@@ -173,7 +182,6 @@ async def handle_topup_request(request: web.Request) -> web.Response:
     if not username or not tg_id.isdigit() or amount < 10:
         return web.json_response({"ok": False, "error": "invalid_params"}, status=400, headers=cors_headers())
 
-    # Кому шлём подтверждение: если в аккаунте указан админ — шлём админу, иначе на tg_id пользователя
     target_chat_id = ADMIN_ID if tg_id == str(ADMIN_ID) else int(tg_id)
 
     try:
