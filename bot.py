@@ -63,6 +63,24 @@ async def add_balance(username: str, tg_id: str, amount: int) -> bool:
         return False
 
 
+async def send_topup_confirm(chat_id: int, username: str, tg_id: str, amount: int) -> None:
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(
+            text="Подтвердить",
+            callback_data=f"topup_ok:{username}:{tg_id}:{amount}",
+        )
+    ]])
+    await bot.send_message(
+        chat_id=chat_id,
+        text=(
+            f"Пополнение на сайт {SITE_URL}\n"
+            f"Аккаунт: @{username} (ID: {tg_id})\n"
+            f"Вы подтверждаете покупку {amount} ★?"
+        ),
+        reply_markup=kb,
+    )
+
+
 @dp.message(CommandStart())
 async def cmd_start(message: Message, command: CommandObject):
     raw = (command.args or "").strip()
@@ -75,21 +93,8 @@ async def cmd_start(message: Message, command: CommandObject):
             except ValueError:
                 await message.answer("Неверная сумма.")
                 return
-
-            kb = InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(
-                    text="Подтвердить",
-                    callback_data=f"topup_ok:{site_username}:{site_tg_id}:{amount}",
-                )
-            ]])
-            await message.answer(
-                f"Пополнение на сайт {SITE_URL}\n"
-                f"Аккаунт: @{site_username} (ID: {site_tg_id})\n"
-                f"Вы подтверждаете покупку {amount} ★?",
-                reply_markup=kb,
-            )
+            await send_topup_confirm(message.chat.id, site_username, site_tg_id, amount)
             return
-
     await message.answer("Бот онлайн.")
 
 
@@ -136,9 +141,59 @@ async def on_paid(message: Message):
             await message.answer("Оплата прошла, но профиль не найден в базе. Напиши админу.")
 
 
-async def start_health_server():
+def cors_headers() -> dict:
+    return {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+    }
+
+
+async def handle_health(request: web.Request) -> web.Response:
+    return web.Response(text="OK", headers=cors_headers())
+
+
+async def handle_options(request: web.Request) -> web.Response:
+    return web.Response(status=204, headers=cors_headers())
+
+
+async def handle_topup_request(request: web.Request) -> web.Response:
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "bad_json"}, status=400, headers=cors_headers())
+
+    username = str(data.get("username", "")).strip().lstrip("@")
+    tg_id = str(data.get("tg_id", "")).strip()
+    try:
+        amount = int(data.get("amount", 0))
+    except (TypeError, ValueError):
+        amount = 0
+
+    if not username or not tg_id.isdigit() or amount < 10:
+        return web.json_response({"ok": False, "error": "invalid_params"}, status=400, headers=cors_headers())
+
+    # Кому шлём подтверждение: если в аккаунте указан админ — шлём админу, иначе на tg_id пользователя
+    target_chat_id = ADMIN_ID if tg_id == str(ADMIN_ID) else int(tg_id)
+
+    try:
+        await send_topup_confirm(target_chat_id, username, tg_id, amount)
+    except Exception as exc:
+        logging.error("Send confirm failed: %s", exc)
+        return web.json_response(
+            {"ok": False, "error": "bot_blocked_or_not_started"},
+            status=400,
+            headers=cors_headers(),
+        )
+
+    return web.json_response({"ok": True}, headers=cors_headers())
+
+
+async def start_http_server():
     app = web.Application()
-    app.router.add_get("/", lambda request: web.Response(text="OK"))
+    app.router.add_get("/", handle_health)
+    app.router.add_options("/topup-request", handle_options)
+    app.router.add_post("/topup-request", handle_topup_request)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", PORT)
@@ -157,7 +212,7 @@ async def polling_loop():
 
 
 async def main():
-    await start_health_server()
+    await start_http_server()
     await polling_loop()
 
 
