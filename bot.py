@@ -14,8 +14,8 @@ from aiogram.types import (
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
-SUPABASE_SERVICE_ROLE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-ADMIN_TG_ID = 5125109958
+SUPABASE_KEY = os.environ["SUPABASE_KEY"]
+ADMIN_TG_ID = int(os.environ.get("ADMIN_ID", "5125109958"))
 SITE_URL = "https://mywolfclan.online"
 
 bot = Bot(token=BOT_TOKEN)
@@ -24,17 +24,18 @@ dp = Dispatcher()
 
 async def add_balance_in_supabase(username: str, tg_id: str, amount: int) -> None:
     headers = {
-        "apikey": SUPABASE_SERVICE_ROLE_KEY,
-        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+        "apikey": SUPABASE_KEY,
+        "Authorization": f"Bearer {SUPABASE_KEY}",
         "Content-Type": "application/json",
         "Prefer": "return=representation",
     }
     async with aiohttp.ClientSession() as session:
-        # Ищем пользователя по tg_id или username (ожидается таблица profiles с колонками username, tg_id, balance)
         url = f"{SUPABASE_URL}/rest/v1/profiles?or=(tg_id.eq.{tg_id},username.eq.{username})&select=id,balance"
         async with session.get(url, headers=headers) as resp:
+            if resp.status >= 400:
+                return
             rows = await resp.json()
-        if not rows:
+        if not isinstance(rows, list) or not rows:
             return
         row = rows[0]
         new_balance = int(row.get("balance") or 0) + amount
@@ -45,23 +46,30 @@ async def add_balance_in_supabase(username: str, tg_id: str, amount: int) -> Non
 
 @dp.message(CommandStart())
 async def cmd_start(message: Message, command: CommandObject):
-    args = (command.args or "").split("_")
-    if len(args) == 4 and args[0] == "topup":
-        _, site_username, site_tg_id, amount_str = args
-        amount = max(10, int(amount_str))
-        kb = InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(
-                text="Подтвердить",
-                callback_data=f"confirm_topup:{site_username}:{site_tg_id}:{amount}",
+    raw = command.args or ""
+    if raw.startswith("topup_"):
+        rest = raw[6:]
+        parts = rest.rsplit("_", 2)
+        if len(parts) == 3:
+            site_username, site_tg_id, amount_str = parts
+            try:
+                amount = max(10, int(amount_str))
+            except ValueError:
+                await message.answer("Некорректная сумма пополнения.")
+                return
+            kb = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(
+                    text="Подтвердить",
+                    callback_data=f"confirm_topup:{site_username}:{site_tg_id}:{amount}",
+                )
+            ]])
+            text = (
+                f"Пополнение на сайт {SITE_URL}\n"
+                f"Аккаунт: @{site_username} (ID: {site_tg_id})\n"
+                f"Вы подтверждаете покупку {amount} ★?"
             )
-        ]])
-        text = (
-            f"Пополнение на сайт {SITE_URL}\n"
-            f"Аккаунт: @{site_username} (ID: {site_tg_id})\n"
-            f"Вы подтверждаете покупку {amount} ★?"
-        )
-        await message.answer(text, reply_markup=kb)
-        return
+            await message.answer(text, reply_markup=kb)
+            return
     await message.answer("Бот готов.")
 
 
