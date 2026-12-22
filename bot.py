@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+from urllib.parse import quote
 import aiohttp
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F
@@ -28,6 +29,9 @@ dp = Dispatcher()
 
 
 async def add_balance(username: str, tg_id: str, amount: int) -> bool:
+    clean_user = username.strip().lstrip("@")
+    clean_id = tg_id.strip()
+
     headers = {
         "apikey": SUPABASE_KEY,
         "Authorization": f"Bearer {SUPABASE_KEY}",
@@ -35,34 +39,44 @@ async def add_balance(username: str, tg_id: str, amount: int) -> bool:
         "Prefer": "return=representation",
     }
     timeout = aiohttp.ClientTimeout(total=10)
+
     try:
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            url = (
+            q_id = quote(clean_id, safe="")
+            q_user = quote(clean_user, safe="")
+            get_url = (
                 f"{SUPABASE_URL}/rest/v1/profiles"
-                f"?or=(tg_id.eq.{tg_id},username.eq.{username})&select=id,balance"
+                f"?or=(tg_id.eq.{q_id},username.ilike.{q_user})"
+                f"&select=id,tg_id,username,balance"
             )
-            async with session.get(url, headers=headers) as resp:
+            async with session.get(get_url, headers=headers) as resp:
                 if resp.status >= 400:
                     logging.error("Supabase GET %s: %s", resp.status, await resp.text())
                     return False
-                data = await resp.json()
+                rows = await resp.json()
 
-            if not isinstance(data, list) or not data:
+            if not isinstance(rows, list) or not rows:
                 insert_url = f"{SUPABASE_URL}/rest/v1/profiles"
-                async with session.post(
-                    insert_url,
-                    headers=headers,
-                    json={"username": username, "tg_id": tg_id, "balance": amount},
-                ) as resp:
+                payload = {
+                    "tg_id": clean_id,
+                    "username": clean_user,
+                    "balance": amount,
+                }
+                async with session.post(insert_url, headers=headers, json=payload) as resp:
                     if resp.status >= 400:
                         logging.error("Supabase POST %s: %s", resp.status, await resp.text())
                         return False
                 return True
 
-            profile = data[0]
-            new_balance = int(profile.get("balance") or 0) + amount
-            patch_url = f"{SUPABASE_URL}/rest/v1/profiles?id=eq.{profile['id']}"
-            async with session.patch(patch_url, headers=headers, json={"balance": new_balance}) as resp:
+            row = rows[0]
+            new_balance = int(row.get("balance") or 0) + amount
+            patch_url = f"{SUPABASE_URL}/rest/v1/profiles?id=eq.{row['id']}"
+            patch_payload = {
+                "username": row.get("username") or clean_user,
+                "balance": new_balance,
+                "updated_at": "now()",
+            }
+            async with session.patch(patch_url, headers=headers, json=patch_payload) as resp:
                 if resp.status >= 400:
                     logging.error("Supabase PATCH %s: %s", resp.status, await resp.text())
                     return False
@@ -117,7 +131,9 @@ async def on_confirm(call: CallbackQuery):
         if ok:
             await call.message.edit_text(f"Админ: начислено +{amount} ★ для @{site_username}.")
         else:
-            await call.message.edit_text(f"Ошибка записи профиля @{site_username} / {site_tg_id} в Supabase.")
+            await call.message.edit_text(
+                f"Ошибка записи профиля @{site_username} / {site_tg_id} в Supabase. Проверь логи Render."
+            )
         await call.answer()
         return
 
